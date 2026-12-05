@@ -14,6 +14,8 @@ import {
   updatePaylaterItem,
   type InstallmentState,
 } from "./actions";
+import { addMonths, monthSpan } from "./months";
+import MonthPicker from "@/components/MonthPicker";
 
 /**
  * Every month in the item's schedule, inclusive.
@@ -363,10 +365,16 @@ function EditForm({
     EMPTY
   );
   const [first, setFirst] = useState(item.first_month_date.slice(0, 7));
-  const [last, setLast] = useState(item.last_month_date.slice(0, 7));
+  const [months, setMonths] = useState(
+    String(
+      monthSpan(item.first_month_date.slice(0, 7), item.last_month_date.slice(0, 7))
+    )
+  );
   const lastNonce = useRef<number | undefined>(undefined);
 
-  const backwards = Boolean(first && last && last < first);
+  const n = parseInt(months, 10);
+  const last = n >= 1 ? addMonths(first, n - 1) : "";
+  const backwards = !last;
 
   useEffect(() => {
     if (!state.ok || !state.nonce || state.nonce === lastNonce.current) return;
@@ -414,34 +422,24 @@ function EditForm({
       <div className="grid grid-cols-2 gap-2">
         <label className="block">
           <span className="label mb-1 block">First month</span>
-          <input
-            type="month"
-            name="first_month_date"
-            value={first}
-            onChange={(e) => setFirst(e.target.value)}
-            className="field"
-          />
+          <MonthPicker name="first_month_date" value={first} onChange={setFirst} />
         </label>
         <label className="block">
-          <span className="label mb-1 block">Last month</span>
+          <span className="label mb-1 block">Total months</span>
           <input
-            type="month"
-            name="last_month_date"
-            value={last}
-            onChange={(e) => setLast(e.target.value)}
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={120}
+            value={months}
+            onChange={(e) => setMonths(e.target.value)}
             className="field"
           />
+          <input type="hidden" name="last_month_date" value={last} />
         </label>
       </div>
-      <p
-        className={`text-[13px] ${
-          backwards ? "font-medium text-negative-600" : "text-ink-500"
-        }`}
-        role={backwards ? "alert" : undefined}
-      >
-        {backwards
-          ? "Last month can't be before the first."
-          : "The month the first and last payments are due."}
+      <p className="text-[13px] text-ink-500">
+        {last ? `Last payment is due ${last}.` : "Enter how many monthly payments."}
       </p>
 
       <label className="block">

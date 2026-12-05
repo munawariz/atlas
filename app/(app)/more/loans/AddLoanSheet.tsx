@@ -3,6 +3,7 @@
 import { useActionState, useEffect, useRef, useState } from "react";
 import FormSheet from "@/components/FormSheet";
 import MoneyInput from "@/components/MoneyInput";
+import MonthPicker from "@/components/MonthPicker";
 import SubmitButton from "@/components/SubmitButton";
 import { addLoan, type LoanState } from "./actions";
 
@@ -110,12 +111,7 @@ function AddLoanForm({
         ) : (
           <label className="block">
             <span className="label mb-1 block">Start month</span>
-            <input
-              type="month"
-              name="start_month"
-              defaultValue={defaultMonth}
-              className="field"
-            />
+            <MonthPicker name="start_month" defaultValue={defaultMonth} />
           </label>
         )}
       </div>
