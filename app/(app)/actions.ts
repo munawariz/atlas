@@ -62,3 +62,43 @@ export async function addTransaction(
     savedLabel: adminFee > 0 ? `${label} + admin fee saved` : `${label} saved`,
   };
 }
+
+export interface DraftTransaction {
+  type: string;
+  amount: string;
+  occurred_on: string;
+  description: string;
+  category_id: number | null;
+  source_wallet_id: number | null;
+  dest_wallet_id: number | null;
+}
+
+export interface BulkState {
+  ok?: boolean;
+  error?: string;
+}
+
+/** Saves every draft in ONE insert — all rows land or none do. Same validation as addTransaction. */
+export async function addTransactions(drafts: DraftTransaction[]): Promise<BulkState> {
+  if (drafts.length === 0) return { error: "No drafts to save." };
+
+  const rows: TransactionInput[] = [];
+  for (const [i, d] of drafts.entries()) {
+    const fd = new FormData();
+    for (const [k, v] of Object.entries(d)) fd.set(k, v === null ? "" : String(v));
+    const { row, error } = parseTransactionForm(fd);
+    if (error || !row) return { error: `Draft ${i + 1}: ${error ?? "could not save."}` };
+    rows.push(row);
+  }
+
+  const { error: insertError } = await supabaseServer().from("transactions").insert(rows);
+  if (insertError) return { error: insertError.message };
+
+  revalidatePath("/", "layout");
+  revalidatePath("/dashboard");
+  revalidatePath("/history");
+  revalidatePath("/savings");
+  revalidatePath("/charts");
+  revalidatePath("/balances");
+  return { ok: true };
+}

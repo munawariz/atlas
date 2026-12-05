@@ -1,6 +1,13 @@
 "use client";
 
-import { useActionState, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useActionState,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 import PillSwitcher from "@/components/PillSwitcher";
 import SubmitButton from "@/components/SubmitButton";
 import { X } from "@/components/icons";
@@ -9,7 +16,12 @@ import {
   amountFontSize,
   walletLabel,
 } from "@/components/TxnFields";
-import { addTransaction, type AddState } from "@/app/(app)/actions";
+import {
+  addTransaction,
+  addTransactions,
+  type AddState,
+  type DraftTransaction,
+} from "@/app/(app)/actions";
 import { formatNumber, todayISO } from "@/lib/format";
 import type {
   Category,
@@ -47,6 +59,9 @@ const KIND_ORDER: CategoryKind[] = ["expense", "income", "saving", "investment"]
  * the habitual-entry flow actually lives.
  */
 const LAST_KEY = "ft_last";
+
+/** Unsaved drafts survive a closed sheet or a reload: the point is entering them through the day. */
+const DRAFTS_KEY = "ft_drafts";
 
 interface LastEntry {
   categoryId: number;
@@ -89,6 +104,11 @@ export default function AddSheet({
   const [occurredOn, setOccurredOn] = useState(todayISO());
   const [lastEntry, setLastEntry] = useState<LastEntry | null>(null);
 
+  const [drafts, setDrafts] = useState<DraftTransaction[]>([]);
+  const [draftsLoaded, setDraftsLoaded] = useState(false);
+  const [bulkError, setBulkError] = useState<string | null>(null);
+  const [bulkPending, startBulk] = useTransition();
+
   const [toast, setToast] = useState<string | null>(null);
   const lastNonce = useRef<number | undefined>(undefined);
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -118,6 +138,26 @@ export default function AddSheet({
       setLastEntry(null);
     }
   }, [open]);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(DRAFTS_KEY);
+      if (raw) setDrafts(JSON.parse(raw) as DraftTransaction[]);
+    } catch {
+      // Corrupt entry: start with no drafts.
+    }
+    setDraftsLoaded(true);
+  }, []);
+
+  useEffect(() => {
+    if (!draftsLoaded) return;
+    try {
+      if (drafts.length) localStorage.setItem(DRAFTS_KEY, JSON.stringify(drafts));
+      else localStorage.removeItem(DRAFTS_KEY);
+    } catch {
+      // Non-fatal: drafts just will not survive a reload.
+    }
+  }, [drafts, draftsLoaded]);
 
   // The sheet owns the screen while open: lock the page scroll, close on Escape.
   useEffect(() => {
@@ -308,6 +348,44 @@ export default function AddSheet({
 
   const amountText = amount || "0";
 
+  function addDraft() {
+    if (categoryId == null || !type) return;
+    setDrafts((d) => [
+      ...d,
+      {
+        type,
+        amount,
+        occurred_on: occurredOn,
+        description,
+        category_id: categoryId,
+        source_wallet_id: sourceWalletId,
+        dest_wallet_id: destWalletId,
+      },
+    ]);
+    setBulkError(null);
+    setCategoryId(null);
+    setSourceWalletId(null);
+    setDestWalletId(null);
+    setAmount("");
+    setDescription("");
+  }
+
+  function saveDrafts() {
+    setBulkError(null);
+    startBulk(async () => {
+      const res = await addTransactions(drafts);
+      if (!res.ok) return setBulkError(res.error ?? "Could not save the drafts.");
+      setToast(`${drafts.length} transactions saved`);
+      setDrafts([]);
+      onClose();
+    });
+  }
+
+  const draftsTotal = drafts.reduce(
+    (sum, d) => sum + (parseInt(d.amount.replace(/\D/g, ""), 10) || 0),
+    0
+  );
+
   return (
     <>
       {open && (
@@ -374,6 +452,65 @@ export default function AddSheet({
             </div>
 
             <div ref={bodyRef} className="min-h-0 flex-1 overflow-y-auto px-5 pb-5">
+              {/* --- Drafts: staged entries, committed together in one save ---- */}
+              {drafts.length > 0 && (
+                <section className="mb-4 rounded-[var(--radius-card)] bg-cream-100 p-3">
+                  <div className="label mb-2">
+                    Drafts ({drafts.length}) · Rp {formatNumber(draftsTotal)}
+                  </div>
+                  <ul className="mb-3 space-y-1">
+                    {drafts.map((d, i) => {
+                      const cat = categories.find((c) => c.id === d.category_id);
+                      const wid =
+                        d.type === "income" ? d.dest_wallet_id : d.source_wallet_id;
+                      const wallet = wallets.find((w) => w.id === wid);
+                      return (
+                        <li
+                          key={i}
+                          className="flex items-center gap-2 text-[13px] text-ink-700"
+                        >
+                          <span className="min-w-0 flex-1 truncate">
+                            <span className="font-semibold">{cat?.name ?? d.type}</span>
+                            {" · "}
+                            {wallet?.name} · {d.occurred_on.slice(5)}
+                            {d.description && ` · ${d.description}`}
+                          </span>
+                          <span className="shrink-0 font-semibold tabular-nums">
+                            {d.amount}
+                          </span>
+                          <button
+                            type="button"
+                            aria-label="Remove draft"
+                            onClick={() =>
+                              setDrafts((all) => all.filter((_, j) => j !== i))
+                            }
+                            className="-m-1 p-1 text-ink-500"
+                          >
+                            <X size={16} />
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  {bulkError && (
+                    <p
+                      role="alert"
+                      className="mb-2 text-[13px] font-medium text-negative-600"
+                    >
+                      {bulkError}
+                    </p>
+                  )}
+                  <button
+                    type="button"
+                    onClick={saveDrafts}
+                    disabled={bulkPending}
+                    className="h-11 w-full rounded-[var(--radius-button)] bg-forest-800 text-[15px] font-semibold text-white disabled:opacity-60"
+                  >
+                    {bulkPending ? "Saving…" : `Save all ${drafts.length}`}
+                  </button>
+                </section>
+              )}
+
               {/* --- Step 1: pick the category from the active tab. A sideways swipe
                      anywhere on the sheet steps through the tabs. ------------------- */}
               <section className="mb-4">
@@ -525,7 +662,15 @@ export default function AddSheet({
                     </p>
                   )}
 
-                  <SubmitButton pendingChildren="Saving…">Save</SubmitButton>
+                  <button
+                    type="button"
+                    onClick={addDraft}
+                    disabled={!amount}
+                    className="mb-2 h-11 w-full rounded-[var(--radius-button)] border border-forest-800 text-[15px] font-semibold text-forest-800 disabled:opacity-40"
+                  >
+                    Add to draft
+                  </button>
+                  <SubmitButton pendingChildren="Saving…">Save now</SubmitButton>
                 </div>
               )}
 
