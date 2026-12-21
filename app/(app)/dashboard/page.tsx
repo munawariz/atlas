@@ -26,6 +26,7 @@ import {
   getPaylaterPayments,
   getPaylaterProviders,
   getRecurringEntries,
+  getSavingsBuckets,
   getWallets,
   monthKeyOf,
   monthlyEquivalent,
@@ -90,6 +91,7 @@ export default async function DashboardPage({
     forexAccounts,
     stockTargets,
     stockTrades,
+    savingsBuckets,
     avgBuy,
     missing,
     creditCards,
@@ -109,6 +111,7 @@ export default async function DashboardPage({
     getForexAccounts(),
     getStockTargetsForMonth(monthKey),
     getStockTrades(endOfMonth(monthKey)),
+    getSavingsBuckets(endOfMonth(monthKey)),
     getAverageBuyPerLot(),
     missingSettings(),
     getCreditCards(),
@@ -730,6 +733,7 @@ export default async function DashboardPage({
             monthKey={monthKey}
             targets={stockTargets}
             trades={stockTrades}
+            savingsBuckets={savingsBuckets}
             avgBuy={avgBuy}
             monthTxns={monthTxns}
             catById={catById}
@@ -1018,6 +1022,7 @@ function SavingInvestmentTab({
   monthKey,
   targets,
   trades,
+  savingsBuckets,
   avgBuy,
   monthTxns,
   catById,
@@ -1026,6 +1031,7 @@ function SavingInvestmentTab({
   monthKey: string;
   targets: Awaited<ReturnType<typeof getStockTargetsForMonth>>;
   trades: Awaited<ReturnType<typeof getStockTrades>>;
+  savingsBuckets: Awaited<ReturnType<typeof getSavingsBuckets>>;
   avgBuy: Map<string, number>;
   monthTxns: Transaction[];
   catById: Map<number, Category>;
@@ -1044,7 +1050,13 @@ function SavingInvestmentTab({
   }
 
   // Net contributions per bucket this month — a withdrawal subtracts.
-  const buckets = new Map<number, { name: string; kind: string; net: number }>();
+  const buckets = new Map<
+    number,
+    { name: string; kind: string; net: number; balance: number }
+  >();
+  // All-time balance per bucket (contributions minus withdrawals, up to the end of the
+  // viewed month): the figure the old /savings page showed.
+  const balanceById = new Map(savingsBuckets.map((b) => [b.category_id, b.balance]));
   for (const txn of monthTxns) {
     if (txn.category_id == null) continue;
     if (txn.type !== "saving" && txn.type !== "investment" && txn.type !== "withdrawal") {
@@ -1058,12 +1070,29 @@ function SavingInvestmentTab({
       name: category.name,
       kind: category.kind,
       net: 0,
+      balance: balanceById.get(category.id) ?? 0,
     };
     entry.net += txn.type === "withdrawal" ? -txn.amount : txn.amount;
     buckets.set(category.id, entry);
   }
 
-  const bucketRows = [...buckets.values()].filter((b) => b.net !== 0);
+  // A bucket with money in it stays listed even when nothing moved this month.
+  for (const b of savingsBuckets) {
+    if (b.balance === 0 || buckets.has(b.category_id)) continue;
+    buckets.set(b.category_id, {
+      name: b.name,
+      kind: b.kind,
+      net: 0,
+      balance: b.balance,
+    });
+  }
+  const bucketRows = [...buckets.values()].filter((b) => b.net !== 0 || b.balance !== 0);
+  const savedTotal = bucketRows
+    .filter((b) => b.kind === "saving")
+    .reduce((sum, b) => sum + b.balance, 0);
+  const investedTotal = bucketRows
+    .filter((b) => b.kind === "investment")
+    .reduce((sum, b) => sum + b.balance, 0);
   const saved = bucketRows
     .filter((b) => b.kind === "saving")
     .reduce((sum, b) => sum + b.net, 0);
@@ -1145,8 +1174,8 @@ function SavingInvestmentTab({
         </p>
         <div className="grid grid-cols-2 gap-2">
           {[
-            { label: "Saved", value: saved },
-            { label: "Invested", value: invested },
+            { label: "Saved", value: saved, total: savedTotal },
+            { label: "Invested", value: invested, total: investedTotal },
           ].map((cell) => (
             <div
               key={cell.label}
@@ -1155,6 +1184,9 @@ function SavingInvestmentTab({
               <div className="label">{cell.label}</div>
               <div className="mt-0.5 font-display text-[18px] font-bold text-ink-900 tabular-nums">
                 {formatRupiah(cell.value)}
+              </div>
+              <div className="mt-0.5 text-[12px] text-ink-500 tabular-nums">
+                {formatRupiah(cell.total)} so far
               </div>
             </div>
           ))}
@@ -1176,6 +1208,9 @@ function SavingInvestmentTab({
                     <span className="shrink-0 text-[14px] font-semibold text-ink-900 tabular-nums">
                       {formatRupiah(bucket.net)}
                     </span>
+                  </div>
+                  <div className="text-[12px] text-ink-500 tabular-nums">
+                    Saved so far {formatRupiah(bucket.balance)}
                   </div>
                   <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-cream-200">
                     <div
