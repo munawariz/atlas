@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { CSSProperties } from "react";
 import DaySwitcher from "@/components/DaySwitcher";
+import CouponDueCard from "@/components/CouponDueCard";
 import RefreshOnFocus from "@/components/RefreshOnFocus";
 import ReviewDueButton from "@/components/ReviewDueButton";
 import OpenAddButton from "@/components/OpenAddButton";
@@ -35,6 +36,7 @@ import {
 import { itemActiveIn, loanAutoBudget } from "@/lib/autoBudget";
 import { getForexAccounts, getForexRate, getForexTransactions } from "@/lib/forex";
 import { getAverageBuyPerLot, getStockTargetsForMonth, getStockTrades, LOT_SIZE } from "@/lib/stocks";
+import { getCouponsDue } from "@/lib/bonds";
 import { missingSettings } from "@/lib/settings";
 import {
   formatDateShort,
@@ -126,6 +128,8 @@ export default async function DashboardPage({
   const today = todayISO();
   const dueSoon =
     day === today ? dueEntries(recurring, categories, wallets, addDays(today, 6)) : [];
+  // Bond coupons waiting on a decision. Same rule: today's view only, and nothing books itself.
+  const couponsDue = day === today ? await getCouponsDue(addDays(today, 6)) : [];
 
   // A credit card is a wallet that runs negative (lib/creditCards.ts). The home net worth
   // leaves cards out — it is the cash you hold — and what is owed is shown on its own below.
@@ -571,6 +575,20 @@ export default async function DashboardPage({
                   )}
                 </section>
               )
+            )}
+
+            {!isNewUser && couponsDue.length > 0 && (
+              <div style={rise(1)}>
+                <CouponDueCard
+                  items={couponsDue.map((c) => ({
+                    name: c.name,
+                    due: c.due,
+                    dueLabel: formatDateShort(c.due),
+                    overdue: c.due < today,
+                    amount: c.amount,
+                  }))}
+                />
+              </div>
             )}
 
             {/* --- Spent today ----------------------------------------- */}

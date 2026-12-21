@@ -1,26 +1,56 @@
 import ConfirmDeleteButton from "@/components/ConfirmDeleteButton";
-import FormSheet from "@/components/FormSheet";
-import { getBondPortfolio, getBondTrades } from "@/lib/bonds";
-import { getWallets } from "@/lib/data";
-import { getSettings, mappedWalletId } from "@/lib/settings";
-import { formatDateShort, formatRupiah } from "@/lib/format";
-import BondTradeForm from "./BondTradeForm";
+import {
+  getBondGoal,
+  getBondPortfolio,
+  getBondSchedules,
+  getBondTrades,
+} from "@/lib/bonds";
+import {
+  FREQ_LABEL,
+  goalProgress,
+  pendingCoupon,
+} from "@/lib/bondSchedule";
+import { formatDateShort, formatRupiah, todayISO } from "@/lib/format";
+import { BondGoalSheet, BondScheduleSheet } from "./BondForms";
 import { deleteBondTrade } from "./actions";
 
 export const dynamic = "force-dynamic";
 
 export const metadata = { title: "Bonds · Atlas" };
 
+/** A date that may be years away, so it carries the year. */
+const withYear = (iso: string) => `${formatDateShort(iso)} ${iso.slice(0, 4)}`;
+
 export default async function BondsPage() {
-  const [portfolio, trades, wallets, settings] = await Promise.all([
+  const [portfolio, trades, schedules, goal] = await Promise.all([
     getBondPortfolio(),
     getBondTrades(),
-    getWallets(),
-    getSettings(),
+    getBondSchedules(),
+    getBondGoal(),
   ]);
 
-  const defaultWalletId = mappedWalletId(settings, wallets, "wallet_bond");
-  const names = [...new Set(trades.map((t) => t.name))].sort();
+  const today = todayISO();
+  const held = portfolio.holdings.filter((h) => h.units > 0);
+  const hasBonds = portfolio.holdings.length > 0;
+
+  // The coupon that comes first among bonds still held, and the nearest maturity.
+  let nextCoupon: { name: string; date: string; amount: number } | null = null;
+  let nextMaturity: { name: string; date: string } | null = null;
+  for (const h of held) {
+    const schedule = schedules.get(h.name);
+    const date = pendingCoupon(schedule);
+    if (date && (!nextCoupon || date < nextCoupon.date)) {
+      const last = trades.find((t) => t.name === h.name && t.side === "coupon");
+      nextCoupon = { name: h.name, date, amount: schedule?.amount || last?.idr || 0 };
+    }
+    const maturity = schedule?.maturity;
+    if (maturity && maturity >= today && (!nextMaturity || maturity < nextMaturity.date)) {
+      nextMaturity = { name: h.name, date: maturity };
+    }
+  }
+
+  const now = { year: Number(today.slice(0, 4)), month: Number(today.slice(5, 7)) };
+  const progress = goal ? goalProgress(goal, portfolio.totalInvested, now) : null;
 
   return (
     <div className="space-y-5 privacy-scope">
@@ -30,65 +60,183 @@ export default async function BondsPage() {
         </h1>
       </header>
 
-      <section className="rounded-[var(--radius-card)] bg-forest-800 p-5 on-forest">
-        <div className="label" style={{ color: "var(--color-forest-300)" }}>
-          Principal held
-        </div>
-        <div className="font-display text-[34px] font-extrabold leading-none tracking-[-0.03em] text-white tabular-nums">
-          {formatRupiah(portfolio.totalInvested)}
-        </div>
-        <div
-          className="mt-1.5 text-[13px] font-semibold tabular-nums"
-          style={{ color: "var(--color-lime-500)" }}
-        >
-          {formatRupiah(portfolio.totalCoupons)} in coupons received
-        </div>
-      </section>
-
-      {/* Deep dive: a sheet, not a permanently inline form — Bonds is the leanest of the
-          three investment pages already; this keeps it that way as the reference shape. */}
-      <FormSheet triggerLabel="Record a trade" title="Record a trade">
-        <BondTradeForm
-          wallets={wallets}
-          defaultWalletId={defaultWalletId}
-          names={names}
-        />
-      </FormSheet>
-
-      <section>
-        <h2 className="label mb-3">Holdings</h2>
-        {portfolio.holdings.length === 0 ? (
-          <p className="rounded-[var(--radius-card)] bg-white px-5 py-8 text-center text-[14px] text-ink-500 shadow-[var(--shadow-xs)]">
-            No bonds held yet.
-          </p>
-        ) : (
-          <div className="space-y-2">
-            {portfolio.holdings.map((holding) => (
-              <article
-                key={holding.name}
-                className="rounded-[var(--radius-card)] bg-white p-4 shadow-[var(--shadow-xs)]"
-              >
-                <div className="flex items-baseline justify-between gap-3">
-                  <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-ink-900">
-                    {holding.name}
-                  </span>
-                  <span className="shrink-0 font-display text-[17px] font-bold text-ink-900 tabular-nums">
-                    {formatRupiah(holding.invested)}
-                  </span>
-                </div>
-                <div className="mt-1 flex gap-4 text-[13px] text-ink-500 tabular-nums">
-                  {holding.units > 0 && (
-                    <span>{holding.units.toLocaleString()} units</span>
-                  )}
-                  <span className="text-positive-600">
-                    {formatRupiah(holding.coupons)} coupons
-                  </span>
-                </div>
-              </article>
-            ))}
+      {hasBonds ? (
+        <section className="rounded-[var(--radius-card)] bg-forest-800 p-5 on-forest">
+          <div className="label" style={{ color: "var(--color-forest-300)" }}>
+            Total invested
           </div>
+          <div className="font-display text-[34px] font-extrabold leading-none tracking-[-0.03em] text-white tabular-nums">
+            {formatRupiah(portfolio.totalInvested)}
+          </div>
+
+          <div className="mt-4 grid grid-cols-1 gap-2">
+            <div
+              className="flex items-baseline justify-between gap-3 rounded-[14px] px-3 py-2.5"
+              style={{ background: "rgb(255 255 255 / 0.08)" }}
+            >
+              <span className="label" style={{ color: "var(--color-forest-300)" }}>
+                Coupons received
+              </span>
+              <span className="font-display text-[15px] font-bold text-white tabular-nums">
+                {formatRupiah(portfolio.totalCoupons)}
+              </span>
+            </div>
+            <div
+              className="flex items-baseline justify-between gap-3 rounded-[14px] px-3 py-2.5"
+              style={{ background: "rgb(255 255 255 / 0.08)" }}
+            >
+              <span className="label" style={{ color: "var(--color-forest-300)" }}>
+                Next coupon
+              </span>
+              {nextCoupon ? (
+                <span className="flex flex-wrap items-baseline justify-end gap-x-2 text-[13px] text-white">
+                  <span>{formatDateShort(nextCoupon.date)}</span>
+                  {nextCoupon.amount > 0 && (
+                    <span className="font-display text-[15px] font-bold tabular-nums">
+                      {formatRupiah(nextCoupon.amount)}
+                    </span>
+                  )}
+                </span>
+              ) : (
+                <span className="text-[13px] text-white">None scheduled</span>
+              )}
+            </div>
+            <div
+              className="flex items-baseline justify-between gap-3 rounded-[14px] px-3 py-2.5"
+              style={{ background: "rgb(255 255 255 / 0.08)" }}
+            >
+              <span className="label" style={{ color: "var(--color-forest-300)" }}>
+                Next maturity
+              </span>
+              <span className="text-[13px] text-white">
+                {nextMaturity
+                  ? `${withYear(nextMaturity.date)} · ${nextMaturity.name}`
+                  : "None set"}
+              </span>
+            </div>
+          </div>
+        </section>
+      ) : (
+        <section className="rounded-[var(--radius-card)] bg-white p-5 shadow-[var(--shadow-xs)]">
+          <h2 className="font-display text-[17px] font-bold text-ink-900">No bonds yet</h2>
+          <p className="mt-1 text-[14px] text-ink-500">
+            Bonds are the long-term part of your plan: you record what you buy and the coupons
+            they pay, and Atlas reminds you when one is due.
+          </p>
+          <p className="mt-2 text-[14px] font-semibold text-ink-900">
+            Add your first bond in Add &gt; Trade &gt; Bond.
+          </p>
+        </section>
+      )}
+
+      {/* --- Retirement goal (optional) ------------------------------------ */}
+      <section className="rounded-[var(--radius-card)] bg-white p-4 shadow-[var(--shadow-xs)]">
+        <h2 className="label mb-2">Retirement goal</h2>
+        {goal && progress ? (
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+              <span className="font-display text-[17px] font-bold text-ink-900 tabular-nums">
+                {formatRupiah(portfolio.totalInvested)}
+              </span>
+              <span className="flex items-baseline gap-1.5 text-[13px] text-ink-500">
+                <span>of</span>
+                <span className="tabular-nums">{formatRupiah(goal.target)}</span>
+                <span>by {goal.year}</span>
+              </span>
+            </div>
+            <div
+              className="h-2 overflow-hidden rounded-full bg-forest-50"
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(progress.fraction * 100)}
+              aria-label="Retirement goal progress"
+            >
+              <div
+                className="h-full rounded-full bg-forest-800"
+                style={{ width: `${Math.max(2, Math.round(progress.fraction * 100))}%` }}
+              />
+            </div>
+            <p className="text-[13px] text-ink-500">
+              {progress.reached ? (
+                "You have reached this goal."
+              ) : progress.monthlyNeeded === null ? (
+                `The target year has passed. ${Math.round(progress.fraction * 100)}% reached.`
+              ) : (
+                <span className="flex flex-wrap items-baseline gap-x-1.5">
+                  <span>{Math.round(progress.fraction * 100)}% there. About</span>
+                  <span className="font-semibold text-ink-900 tabular-nums">
+                    {formatRupiah(progress.monthlyNeeded)}
+                  </span>
+                  <span>a month for {progress.months} months. This is an estimate: it assumes no returns.</span>
+                </span>
+              )}
+            </p>
+          </div>
+        ) : (
+          <p className="mb-1 text-[14px] text-ink-500">
+            Set a target amount and year to see how far along you are.
+          </p>
         )}
+        <div className="mt-2">
+          <BondGoalSheet goal={goal} />
+        </div>
       </section>
+
+      {hasBonds && (
+        <section>
+          <h2 className="label mb-3">Holdings</h2>
+          <div className="space-y-2">
+            {portfolio.holdings.map((holding) => {
+              const schedule = schedules.get(holding.name) ?? null;
+              const next = pendingCoupon(schedule);
+              return (
+                <article
+                  key={holding.name}
+                  className="rounded-[var(--radius-card)] bg-white p-4 shadow-[var(--shadow-xs)]"
+                >
+                  <div className="flex items-baseline justify-between gap-3">
+                    <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-ink-900">
+                      {holding.name}
+                    </span>
+                    <span className="shrink-0 font-display text-[17px] font-bold text-ink-900 tabular-nums">
+                      {formatRupiah(holding.invested)}
+                    </span>
+                  </div>
+                  <div className="mt-1 flex flex-wrap items-baseline gap-x-4 gap-y-0.5 text-[13px] text-ink-500">
+                    {holding.units > 0 && (
+                      <span className="tabular-nums">{holding.units.toLocaleString()} units</span>
+                    )}
+                    <span className="flex items-baseline gap-1 text-positive-600">
+                      <span className="tabular-nums">{formatRupiah(holding.coupons)}</span>
+                      <span>coupons</span>
+                    </span>
+                    {schedule?.maturity && (
+                      <span>Matures {withYear(schedule.maturity)}</span>
+                    )}
+                    {schedule && schedule.freq !== "none" && (
+                      <span>
+                        {FREQ_LABEL[schedule.freq]}
+                        {next ? ` · next ${formatDateShort(next)}` : ""}
+                      </span>
+                    )}
+                  </div>
+                  {holding.units > 0 && (
+                    <div className="mt-2">
+                      <BondScheduleSheet name={holding.name} schedule={schedule} />
+                    </div>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      <p className="px-1 text-[13px] text-ink-500">
+        Record a buy, sell or coupon from <strong>Add</strong>, then <strong>Trade</strong> and{" "}
+        <strong>Bond</strong>.
+      </p>
 
       {trades.length > 0 && (
         <section>
@@ -103,11 +251,7 @@ export default async function BondsPage() {
               >
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[14px] font-medium text-ink-900">
-                    {trade.side === "buy"
-                      ? "Buy"
-                      : trade.side === "sell"
-                        ? "Sell"
-                        : "Coupon"}{" "}
+                    {trade.side === "buy" ? "Buy" : trade.side === "sell" ? "Sell" : "Coupon"}{" "}
                     {trade.name}
                   </span>
                   <span className="block text-[12px] text-ink-500">

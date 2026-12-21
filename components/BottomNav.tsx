@@ -7,6 +7,7 @@ import AddSheet from "./AddSheet";
 import MoveSheet from "./MoveSheet";
 import { OPEN_ADD_EVENT } from "./ReviewDueButton";
 import type { EtfAddOptions } from "@/lib/etf";
+import type { BondAddOptions } from "@/lib/bonds";
 import type {
   Category,
   CategoryGroup,
@@ -56,6 +57,8 @@ export default function BottomNav({
   stockWalletId = null,
   etfWalletId = null,
   etf,
+  bondWalletId = null,
+  bond,
   loading = false,
 }: {
   wallets?: Wallet[];
@@ -67,6 +70,8 @@ export default function BottomNav({
   stockWalletId?: number | null;
   etfWalletId?: number | null;
   etf?: EtfAddOptions;
+  bondWalletId?: number | null;
+  bond?: BondAddOptions;
   /** True in the layout's Suspense fallback: same visuals, but the sheets stay closed. */
   loading?: boolean;
 }) {
@@ -168,6 +173,8 @@ export default function BottomNav({
             stockWalletId={stockWalletId}
             etfWalletId={etfWalletId}
             etf={etf}
+            bondWalletId={bondWalletId}
+            bond={bond}
             open={addOpen}
             onClose={() => setAddOpen(false)}
           />

@@ -12,6 +12,7 @@ import PillSwitcher from "@/components/PillSwitcher";
 import AddTradeForm from "@/components/AddTradeForm";
 import { AddUsdMoveForm } from "@/components/AddEtfForms";
 import type { EtfAddOptions } from "@/lib/etf";
+import type { BondAddOptions } from "@/lib/bonds";
 import SubmitButton from "@/components/SubmitButton";
 import { X } from "@/components/icons";
 import {
@@ -62,6 +63,8 @@ const EMPTY_ETF: EtfAddOptions = {
   lastBrokerId: null,
 };
 
+const EMPTY_BOND: BondAddOptions = { names: [], scheduled: [] };
+
 const KIND_ORDER: CategoryKind[] = ["expense", "income", "saving", "investment"];
 
 /**
@@ -98,6 +101,8 @@ export default function AddSheet({
   stockWalletId = null,
   etfWalletId = null,
   etf = EMPTY_ETF,
+  bondWalletId = null,
+  bond = EMPTY_BOND,
   open,
   onClose,
 }: {
@@ -113,6 +118,8 @@ export default function AddSheet({
   etfWalletId?: number | null;
   /** Brokers, known tickers and the last ETF, so an ETF dividend is one field. */
   etf?: EtfAddOptions;
+  bondWalletId?: number | null;
+  bond?: BondAddOptions;
   open: boolean;
   onClose: () => void;
 }) {
@@ -516,6 +523,8 @@ export default function AddSheet({
                   occurredOn={occurredOn}
                   defaultWalletId={stockWalletId}
                   etf={etf}
+                  bond={bond}
+                  bondWalletId={bondWalletId}
                   onSaved={(label) => {
                     setToast(label);
                     onClose();

@@ -2,6 +2,16 @@ import "server-only";
 
 import { cache } from "react";
 import { supabaseServer, isMissingTable } from "./supabaseServer";
+import { getSettings } from "./settings";
+import {
+  GOAL_KEY,
+  SCHEDULE_PREFIX,
+  parseGoal,
+  parseSchedule,
+  pendingCoupon,
+  type BondGoal,
+  type BondSchedule,
+} from "./bondSchedule";
 
 /**
  * Bonds. Buying and selling moves principal in and out of the bond bucket; coupons are income
@@ -127,4 +137,70 @@ export async function getBondPortfolio(asOf?: string): Promise<BondPortfolio> {
     totalInvested: holdings.reduce((sum, h) => sum + h.invested, 0),
     totalCoupons: holdings.reduce((sum, h) => sum + h.coupons, 0),
   };
+}
+
+// =============================================================================
+// Schedules, goal and what the Add sheet and Home need
+// =============================================================================
+
+/** Every stored coupon schedule, by bond name. */
+export async function getBondSchedules(): Promise<Map<string, BondSchedule>> {
+  const settings = await getSettings();
+  const out = new Map<string, BondSchedule>();
+  for (const [key, value] of Object.entries(settings)) {
+    if (!key.startsWith(SCHEDULE_PREFIX)) continue;
+    const schedule = parseSchedule(value);
+    if (schedule) out.set(key.slice(SCHEDULE_PREFIX.length), schedule);
+  }
+  return out;
+}
+
+export async function getBondGoal(): Promise<BondGoal | null> {
+  return parseGoal((await getSettings())[GOAL_KEY]);
+}
+
+export interface BondAddOptions {
+  /** Bonds already recorded, for the name suggestions. */
+  names: string[];
+  /** Bonds that already have a schedule, so the Add sheet only asks for one on a new bond. */
+  scheduled: string[];
+}
+
+export async function getBondAddOptions(): Promise<BondAddOptions> {
+  const [trades, schedules] = await Promise.all([getBondTrades(), getBondSchedules()]);
+  return {
+    names: [...new Set(trades.map((t) => t.name))].sort(),
+    scheduled: [...schedules.keys()],
+  };
+}
+
+export interface CouponDue {
+  name: string;
+  /** The occurrence waiting for a decision. */
+  due: string;
+  /** Expected amount: the schedule's own, else the last coupon this bond paid, else 0. */
+  amount: number;
+}
+
+/**
+ * Coupons waiting on or before `until`, oldest first. Only bonds still held remind (a sold-out
+ * bond has no coupon coming), and each bond appears once at its oldest open date: confirming or
+ * skipping that reveals the next, the same shape recurring entries use.
+ */
+export async function getCouponsDue(until: string): Promise<CouponDue[]> {
+  const [portfolio, trades, schedules] = await Promise.all([
+    getBondPortfolio(),
+    getBondTrades(),
+    getBondSchedules(),
+  ]);
+  const held = new Set(portfolio.holdings.filter((h) => h.units > 0).map((h) => h.name));
+  const due: CouponDue[] = [];
+  for (const [name, schedule] of schedules) {
+    const next = pendingCoupon(schedule);
+    if (!next || next > until || !held.has(name)) continue;
+    // `trades` is newest first, so the first coupon found is the latest one.
+    const last = trades.find((t) => t.name === name && t.side === "coupon");
+    due.push({ name, due: next, amount: schedule.amount || last?.idr || 0 });
+  }
+  return due.sort((a, b) => (a.due === b.due ? a.name.localeCompare(b.name) : a.due < b.due ? -1 : 1));
 }

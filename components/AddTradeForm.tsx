@@ -10,6 +10,8 @@ import {
   type StockState,
 } from "@/app/(app)/stocks/actions";
 import { AddEtfTradeForm } from "@/components/AddEtfForms";
+import AddBondForm from "@/components/AddBondForm";
+import type { BondAddOptions } from "@/lib/bonds";
 import type { EtfAddOptions } from "@/lib/etf";
 import type { Wallet } from "@/lib/types";
 
@@ -30,22 +32,28 @@ export default function AddTradeForm({
   occurredOn,
   defaultWalletId,
   etf,
+  bond,
+  bondWalletId,
   onSaved,
 }: {
   wallets: Wallet[];
   occurredOn: string;
   defaultWalletId: number | null;
   etf: EtfAddOptions;
+  bond: BondAddOptions;
+  /** Where a bond buy or coupon books (the bond wallet setting), if mapped. */
+  bondWalletId: number | null;
   onSaved: (label: string) => void;
 }) {
-  const [instrument, setInstrument] = useState<"stock" | "etf">("stock");
+  const [instrument, setInstrument] = useState<"stock" | "etf" | "bond">("stock");
 
   return (
     <div className="space-y-2">
-      <PillSwitcher<"stock" | "etf">
+      <PillSwitcher<"stock" | "etf" | "bond">
         options={[
           { key: "stock", label: "Stock" },
           { key: "etf", label: "ETF (USD)" },
+          { key: "bond", label: "Bond" },
         ]}
         value={instrument}
         onChange={setInstrument}
@@ -59,8 +67,16 @@ export default function AddTradeForm({
           defaultWalletId={defaultWalletId}
           onSaved={onSaved}
         />
-      ) : (
+      ) : instrument === "etf" ? (
         <AddEtfTradeForm options={etf} occurredOn={occurredOn} onSaved={onSaved} />
+      ) : (
+        <AddBondForm
+          options={bond}
+          wallets={wallets}
+          occurredOn={occurredOn}
+          defaultWalletId={bondWalletId}
+          onSaved={onSaved}
+        />
       )}
     </div>
   );
