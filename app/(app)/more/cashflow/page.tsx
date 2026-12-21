@@ -30,6 +30,7 @@ export default async function CashflowPage({
     { label: "Income targets", kind: "income", ids: planned("income").map((l) => l.id) },
   ];
   const order = sections.flatMap((s) => s.ids);
+  const waitingLines = plan.investmentLines.filter((l) => l.waiting);
   const nothing =
     order.length === 0 && plan.investmentLines.length === 0 && plan.autoItems.length === 0;
 
@@ -85,7 +86,8 @@ export default async function CashflowPage({
         )}
 
         {sections.map((s) => {
-          const stock = s.kind === "investment" ? plan.investmentLines : [];
+          const stock =
+            s.kind === "investment" ? plan.investmentLines.filter((l) => !l.waiting) : [];
           if (s.ids.length === 0 && stock.length === 0) return null;
           return (
             <section key={s.kind}>
@@ -117,6 +119,37 @@ export default async function CashflowPage({
             </section>
           );
         })}
+
+        {waitingLines.length > 0 && (
+          <section>
+            <h2 className="label mb-1">Waiting</h2>
+            <p className="mb-3 text-[13px] text-ink-500">
+              Buy targets you are holding off on. Still reserved in the total above, so a
+              skipped month is not a miss.
+            </p>
+            <div className="overflow-hidden rounded-[var(--radius-card)] bg-white shadow-[var(--shadow-xs)]">
+              {waitingLines.map((st, i) => (
+                <Link
+                  key={st.ticker}
+                  href={`/stocks/targets?m=${monthKey}`}
+                  className={`flex items-baseline justify-between gap-3 px-4 py-3 no-underline ${
+                    i > 0 ? "border-t border-[var(--border-subtle)]" : ""
+                  }`}
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[15px] font-medium text-ink-900">
+                      {st.ticker}
+                    </span>
+                    <span className="block text-[13px] text-ink-500">{st.note} · waiting</span>
+                  </span>
+                  <span className="shrink-0 text-[15px] font-semibold text-ink-900 tabular-nums">
+                    {formatRupiah(st.amount)}
+                  </span>
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
 
         {plan.autoItems.length > 0 && (
           <section>

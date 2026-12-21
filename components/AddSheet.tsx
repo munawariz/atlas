@@ -9,6 +9,7 @@ import {
   useTransition,
 } from "react";
 import PillSwitcher from "@/components/PillSwitcher";
+import AddTradeForm from "@/components/AddTradeForm";
 import SubmitButton from "@/components/SubmitButton";
 import { X } from "@/components/icons";
 import {
@@ -86,6 +87,7 @@ export default function AddSheet({
   members,
   recentCategoryIds,
   recurring,
+  stockWalletId = null,
   open,
   onClose,
 }: {
@@ -95,11 +97,15 @@ export default function AddSheet({
   members: CategoryGroupMember[];
   recentCategoryIds: number[];
   recurring: RecurringEntry[];
+  /** The mapped default stock wallet, pre-selected on the Trade form. */
+  stockWalletId?: number | null;
   open: boolean;
   onClose: () => void;
 }) {
   const [state, formAction] = useActionState(addTransaction, INITIAL);
 
+  // "Transaction" is the category flow below; "Trade" is a stock buy / sell / dividend.
+  const [mode, setMode] = useState<"transaction" | "trade">("transaction");
   const [tabKey, setTabKey] = useState("recent");
   const [categoryId, setCategoryId] = useState<number | null>(null);
   const [sourceWalletId, setSourceWalletId] = useState<number | null>(null);
@@ -142,6 +148,7 @@ export default function AddSheet({
   // whatever was most recently saved.
   useEffect(() => {
     if (!open) return;
+    setMode("transaction");
     setTabKey("recent");
     setCategoryId(null);
     setSourceWalletId(null);
@@ -417,6 +424,13 @@ export default function AddSheet({
     ...dueChosen.map(dueAmount),
   ].reduce((sum, amt) => sum + (parseInt(amt.replace(/\D/g, ""), 10) || 0), 0);
 
+  const isTrade = mode === "trade";
+  // The Trade form is its own <form>, so the sheet shell is a plain div while it shows.
+  const Shell = (isTrade ? "div" : "form") as "form";
+  const shellProps = isTrade
+    ? {}
+    : { action: formAction, onTouchStart: onSheetTouchStart, onTouchEnd: onSheetTouchEnd };
+
   return (
     <>
       {open && (
@@ -433,10 +447,8 @@ export default function AddSheet({
             className="absolute inset-0 h-full w-full cursor-default bg-ink-900/40"
           />
 
-          <form
-            action={formAction}
-            onTouchStart={onSheetTouchStart}
-            onTouchEnd={onSheetTouchEnd}
+          <Shell
+            {...shellProps}
             className="absolute inset-x-0 bottom-0 mx-auto flex min-h-[50dvh] max-h-[80dvh] max-w-md flex-col rounded-t-[var(--radius-card-lg)] bg-white safe-bottom"
             style={{
               boxShadow: "var(--shadow-float)",
@@ -447,7 +459,7 @@ export default function AddSheet({
                 otherwise compress these fixed-height rows into the grid below. */}
             <div className="flex shrink-0 items-center gap-2 px-5 pb-2 pt-4">
               <h2 className="min-w-0 flex-1 truncate font-display text-[18px] font-bold text-ink-900">
-                Add a transaction
+                {isTrade ? "Record a trade" : "Add a transaction"}
               </h2>
               {/* Date, compact in the top-right corner. Almost always "today". */}
               <input
@@ -467,6 +479,34 @@ export default function AddSheet({
               </button>
             </div>
 
+            {/* --- Transaction / Trade ------------------------------------- */}
+            <div className="shrink-0 px-5 pb-2">
+              <PillSwitcher<"transaction" | "trade">
+                options={[
+                  { key: "transaction", label: "Transaction" },
+                  { key: "trade", label: "Trade" },
+                ]}
+                value={mode}
+                onChange={setMode}
+                ariaLabel="What to add"
+                grow
+              />
+            </div>
+
+            {isTrade ? (
+              <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5 pt-1">
+                <AddTradeForm
+                  wallets={wallets}
+                  occurredOn={occurredOn}
+                  defaultWalletId={stockWalletId}
+                  onSaved={(label) => {
+                    setToast(label);
+                    onClose();
+                  }}
+                />
+              </div>
+            ) : (
+              <>
             {/* --- The picker tabs, right below the date ------------------- */}
             <div ref={tabAreaRef} className="shrink-0">
               <PillSwitcher
@@ -772,7 +812,9 @@ export default function AddSheet({
               <input type="hidden" name="description" value={description} />
               <input type="hidden" name="occurred_on" value={occurredOn} />
             </div>
-          </form>
+              </>
+            )}
+          </Shell>
         </div>
       )}
 

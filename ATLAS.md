@@ -1242,7 +1242,7 @@ app/
     charts/               page.tsx · ChartsClient.tsx
     savings/page.tsx      redirect → /dashboard?tab=saving
     balances/page.tsx     redirect → /more/wallets
-    stocks/               page.tsx · StockTradeForm · StockDividendForm · actions.ts
+    stocks/               page.tsx · actions.ts (trades are recorded from the Add sheet: components/AddTradeForm.tsx)
     stocks/targets/       page.tsx · StockTargetRow.tsx
     bonds/                page.tsx · BondTradeForm.tsx · actions.ts
     crypto/               page.tsx · CryptoTradeForm.tsx · actions.ts
@@ -1382,18 +1382,34 @@ Spent today, Where it went and expected cashflow (all of which skip transfers) d
 after the opening month and not in the future. Booked by `bookAdjustment` (re-checks the balance).
 
 ### `/stocks`
-Live portfolio hero (market value, ▲/▼ P/L + %, cost, lifetime realized P/L, and a warning listing
-tickers with no live price). Trade form (buy/sell, ticker, lots, IDR, wallet, date). A link card to
+Hero leads with what you put in: **Total invested** (cost of everything held), **Dividends
+received** and **Realized P/L** (lifetime), plus a small ticker count. Live market value and
+▲/▼ unrealized P/L sit in one quiet line below, with the no-live-price warning. There is no trade
+form here any more: buys, sells and dividends are recorded from **+ Add → Trade** (same actions,
+same rules: lots, total, wallet, opening position). A link card to
 `/stocks/targets` showing estimated monthly buying. **Expandable holding cards** per ticker:
 lots, avg/share → live price, dividends received (+ % on cost), market value and P/L; expanded:
 invested (= cost basis, net of anything sold) / dividends / proceeds / realized P/L, and a merged buy·sell·dividend
-timeline (newest first). Then a dividends section (total received, per-ticker breakdown, log form,
+timeline (newest first). Then a dividends section (total received, per-ticker breakdown,
 deletable list) and a recent trades list (deletable).
 
 `/stocks/targets` — month-scoped (`?m=`). Estimated monthly buying total, an add form (scope
 `all`), and a row per ticker showing `bought / target lots`, price source
 (`own` speculative / `live` / none), and per-row scope controls (`This month →` / `All months` /
 `This month only`) plus "revert to base" when a month override exists.
+
+Target state (no migration, all in `app_settings`, see `lib/stocks.ts` "Target state"):
+- `stock_wait:TICKER` = `YYYY-MM-01`: the target is **Waiting** from that month until made Active
+  again (the Wait / Mark active button). Waiting lines stay inside `investmentTotal`, so Expected
+  cashflow's net is unchanged; the cashflow page just lists them under their own "Waiting" section.
+- `stock_below:TICKER` = price per share ("Buy below"). If the target's own price, else the live
+  price, is above it, the row says "Waiting, price above Rp X".
+- `stock_catchup:TICKER` = month key; months before it are settled for the catch-up prompt.
+- **Done this month** is derived (bought lots >= target lots), never stored.
+- Catch-up prompt ("Missed Rp X from earlier months. Add it?"): looks back at most 3 months, only
+  from the ticker's first buy, and only shows after a buy this month. Add it raises this month's
+  lots through the normal `stock_target_months` override; Dismiss just moves the cutoff. Never automatic.
+- Removing a target clears all three keys.
 
 ### `/bonds`
 Portfolio (principal held, coupons received) and a form for buy / sell / coupon. Coupons carry no

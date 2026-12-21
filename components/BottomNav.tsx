@@ -52,6 +52,7 @@ export default function BottomNav({
   members = [],
   recentCategoryIds = [],
   recurring = [],
+  stockWalletId = null,
   loading = false,
 }: {
   wallets?: Wallet[];
@@ -60,6 +61,7 @@ export default function BottomNav({
   members?: CategoryGroupMember[];
   recentCategoryIds?: number[];
   recurring?: RecurringEntry[];
+  stockWalletId?: number | null;
   /** True in the layout's Suspense fallback: same visuals, but the sheets stay closed. */
   loading?: boolean;
 }) {
@@ -158,6 +160,7 @@ export default function BottomNav({
             members={members}
             recentCategoryIds={recentCategoryIds}
             recurring={recurring}
+            stockWalletId={stockWalletId}
             open={addOpen}
             onClose={() => setAddOpen(false)}
           />

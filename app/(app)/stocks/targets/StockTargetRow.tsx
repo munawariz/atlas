@@ -7,7 +7,13 @@ import PillSwitcher from "@/components/PillSwitcher";
 import SubmitButton from "@/components/SubmitButton";
 import { formatRupiah } from "@/lib/format";
 import type { SaveScope } from "@/lib/types";
-import { deleteStockTarget, revertStockTarget, saveStockTarget } from "../actions";
+import {
+  deleteStockTarget,
+  resolveCatchUp,
+  revertStockTarget,
+  saveStockTarget,
+  setStockTargetWaiting,
+} from "../actions";
 
 const SCOPES: { value: SaveScope; label: string }[] = [
   { value: "forward", label: "This month →" },
@@ -26,6 +32,11 @@ export default function StockTargetRow({
   /** Where the estimate came from, so the row can say so honestly. */
   priceSource,
   estimate,
+  state,
+  buyBelow,
+  comparePrice,
+  missedLots,
+  missedAmount,
 }: {
   ticker: string;
   lots: number;
@@ -36,6 +47,11 @@ export default function StockTargetRow({
   bought: number;
   priceSource: "own" | "live" | "none";
   estimate: number | null;
+  state: "active" | "waiting" | "done";
+  buyBelow: number | null;
+  comparePrice: number | null;
+  missedLots: number;
+  missedAmount: number | null;
 }) {
   const [open, setOpen] = useState(false);
   const [scope, setScope] = useState<SaveScope>("forward");
@@ -93,6 +109,68 @@ export default function StockTargetRow({
         </div>
       </button>
 
+      {/* --- State: Active / Waiting / Done this month, one tap to hold off or resume --- */}
+      <div className="mt-2 flex items-center justify-between gap-2">
+        <span className="min-w-0 text-[13px]">
+          {state === "done" && (
+            <span className="badge bg-positive-100 text-positive-600">Done this month</span>
+          )}
+          {state === "active" && (
+            <span className="badge bg-cream-200 text-ink-700">Active</span>
+          )}
+          {state === "waiting" && (
+            <span className="badge bg-warning-100 text-warning-600">Waiting</span>
+          )}
+          {state === "waiting" && buyBelow != null && comparePrice != null && (
+            <span className="ml-2 text-ink-700 tabular-nums">
+              {comparePrice > buyBelow
+                ? `Waiting, price above ${formatRupiah(buyBelow)}`
+                : `Price is at or below ${formatRupiah(buyBelow)}`}
+            </span>
+          )}
+        </span>
+        {state !== "done" && (
+          <form action={setStockTargetWaiting} className="shrink-0">
+            <input type="hidden" name="ticker" value={ticker} />
+            <input type="hidden" name="month" value={monthKey} />
+            <input type="hidden" name="waiting" value={state === "waiting" ? "0" : "1"} />
+            <SubmitButton className="btn btn-sm btn-ghost">
+              {state === "waiting" ? "Mark active" : "Wait"}
+            </SubmitButton>
+          </form>
+        )}
+      </div>
+
+      {buyBelow != null && state !== "waiting" && (
+        <div className="mt-1 text-[12px] text-ink-500 tabular-nums">
+          Buy below {formatRupiah(buyBelow)}/share
+        </div>
+      )}
+
+      {missedLots > 0 && (
+        <div className="mt-3 rounded-[var(--radius-input)] bg-sage-100 p-3">
+          <p className="text-[13px] text-ink-700 tabular-nums">
+            Missed{" "}
+            {missedAmount != null
+              ? formatRupiah(missedAmount)
+              : `${missedLots} lot${missedLots === 1 ? "" : "s"}`}{" "}
+            from earlier months. Add it?
+          </p>
+          <div className="mt-2 flex gap-2">
+            <form action={resolveCatchUp}>
+              <input type="hidden" name="ticker" value={ticker} />
+              <input type="hidden" name="add" value="1" />
+              <SubmitButton className="btn btn-primary btn-sm">Add it</SubmitButton>
+            </form>
+            <form action={resolveCatchUp}>
+              <input type="hidden" name="ticker" value={ticker} />
+              <input type="hidden" name="add" value="0" />
+              <SubmitButton className="btn btn-sm btn-ghost">Dismiss</SubmitButton>
+            </form>
+          </div>
+        </div>
+      )}
+
       <Collapse open={open} className="mt-4 space-y-3 border-t border-[var(--border-subtle)] pt-4">
         <form action={saveStockTarget} className="space-y-2">
           <input type="hidden" name="ticker" value={ticker} />
@@ -120,6 +198,15 @@ export default function StockTargetRow({
               />
             </label>
           </div>
+          <label className="block">
+            <span className="label mb-1 block">Buy below (price / share)</span>
+            <MoneyInput
+              name="buy_below"
+              defaultValue={buyBelow}
+              placeholder="optional"
+              ariaLabel="Buy below price per share"
+            />
+          </label>
 
           <PillSwitcher<SaveScope>
             options={SCOPES.map((option) => ({

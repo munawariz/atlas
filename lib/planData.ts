@@ -6,12 +6,14 @@ import {
   getMonthTransactions,
   prevMonthKey,
 } from "./data";
+import { getSettings } from "./settings";
 import { installmentAutoBudgets, loanAutoBudget } from "./autoBudget";
 import {
   LOT_SIZE,
   getAverageBuyPerLot,
   getStockPortfolio,
   getStockTargetsForMonth,
+  targetControls,
 } from "./stocks";
 import type { BudgetPeriod, CategoryKind, Transaction } from "./types";
 
@@ -45,6 +47,8 @@ export interface InvestmentLine {
   ticker: string;
   amount: number;
   note: string;
+  /** Held off by the user: still reserved in the totals, but listed on its own Waiting line. */
+  waiting: boolean;
 }
 
 export interface PlanData {
@@ -92,6 +96,7 @@ export async function getPlanData(monthKey: string): Promise<PlanData> {
     avgBuy,
     thisTxns,
     lastTxns,
+    settings,
   ] = await Promise.all([
     getCategories(),
     getBudgetsForMonth(monthKey),
@@ -102,6 +107,7 @@ export async function getPlanData(monthKey: string): Promise<PlanData> {
     getAverageBuyPerLot(),
     getMonthTransactions(monthKey),
     getMonthTransactions(previousMonth),
+    getSettings(),
   ]);
 
   const lastActual = actuals(lastTxns);
@@ -184,6 +190,7 @@ export async function getPlanData(monthKey: string): Promise<PlanData> {
       ticker: target.ticker,
       amount: Math.round(perLot * target.lots),
       note: `${target.lots} lot${target.lots === 1 ? "" : "s"} planned`,
+      waiting: targetControls(settings, target.ticker, monthKey).waiting,
     });
   }
 

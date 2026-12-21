@@ -1,6 +1,5 @@
 import Link from "next/link";
 import ConfirmDeleteButton from "@/components/ConfirmDeleteButton";
-import FormSheet from "@/components/FormSheet";
 import RefreshOnFocus from "@/components/RefreshOnFocus";
 import { ChevronRight } from "@/components/icons";
 import {
@@ -10,10 +9,8 @@ import {
   getStockTrades,
   LOT_SIZE,
 } from "@/lib/stocks";
-import { currentMonthKey, getWallets } from "@/lib/data";
-import { getSettings, mappedWalletId } from "@/lib/settings";
+import { currentMonthKey } from "@/lib/data";
 import { formatDateShort, formatNumber, formatRupiah } from "@/lib/format";
-import { StockDividendForm, StockTradeForm } from "./StockForms";
 import { deleteStockDividend, deleteStockTrade } from "./actions";
 import StocksTabs from "./StocksTabs";
 
@@ -24,29 +21,18 @@ export const metadata = { title: "Stocks · Atlas" };
 export default async function StocksPage() {
   const monthKey = currentMonthKey();
 
-  const [portfolio, trades, dividends, wallets, settings, targets] =
+  const [portfolio, trades, dividends, targets] =
     await Promise.all([
       getStockPortfolio(),
       getStockTrades(),
       getStockDividends(),
-      getWallets(),
-      getSettings(),
       getStockTargetsForMonth(monthKey),
     ]);
-
-  const defaultWalletId = mappedWalletId(settings, wallets, "wallet_stock");
 
   const pctPl =
     portfolio.pricedCost > 0
       ? (portfolio.unrealizedPl / portfolio.pricedCost) * 100
       : 0;
-
-  const tickers = [
-    ...new Set([
-      ...portfolio.holdings.map((h) => h.ticker),
-      ...trades.map((t) => t.ticker),
-    ]),
-  ].sort();
 
   // Per-ticker dividend totals survive selling out, which is why they live in their own table.
   const dividendByTicker = new Map<string, number>();
@@ -118,30 +104,24 @@ export default async function StocksPage() {
         </h1>
       </header>
 
-      {/* --- Portfolio hero ------------------------------------------------ */}
+      {/* --- Portfolio hero: what you put in, not what the market says today ----- */}
       <section className="rounded-[var(--radius-card)] bg-forest-800 p-5 on-forest">
         <div className="label" style={{ color: "var(--color-forest-300)" }}>
-          Market value
+          Total invested
         </div>
         <div className="font-display text-[34px] font-extrabold leading-none tracking-[-0.03em] text-white tabular-nums">
-          {formatRupiah(portfolio.pricedValue)}
+          {formatRupiah(portfolio.totalCost)}
         </div>
         <div
-          className="mt-1.5 text-[13px] font-semibold tabular-nums"
-          style={{
-            color:
-              portfolio.unrealizedPl >= 0
-                ? "var(--color-lime-500)"
-                : "var(--color-negative-500)",
-          }}
+          className="mt-1.5 text-[13px]"
+          style={{ color: "var(--color-forest-300)" }}
         >
-          {portfolio.unrealizedPl >= 0 ? "▲" : "▼"}{" "}
-          {formatRupiah(Math.abs(portfolio.unrealizedPl))} ({pctPl.toFixed(1)}%)
+          {portfolio.holdings.length} ticker{portfolio.holdings.length === 1 ? "" : "s"} held
         </div>
 
         <div className="mt-4 grid grid-cols-2 gap-2">
           {[
-            { label: "Cost basis", value: portfolio.pricedCost },
+            { label: "Dividends received", value: portfolio.totalDividends },
             { label: "Realized P/L", value: portfolio.lifetimeRealizedPl },
           ].map((cell) => (
             <div
@@ -158,22 +138,38 @@ export default async function StocksPage() {
             </div>
           ))}
         </div>
-
-        {portfolio.missing.length > 0 && (
-          <p
-            className="mt-3 text-[12px]"
-            style={{ color: "var(--color-warning-500)" }}
-          >
-            No live price for {portfolio.missing.join(", ")} — excluded from the
-            value and P/L above, so the percentage stays honest.
-          </p>
-        )}
       </section>
 
-      {/* --- Trade form (Deep dive: a sheet, not permanently inline) -------- */}
-      <FormSheet triggerLabel="Record a trade" title="Record a trade">
-        <StockTradeForm wallets={wallets} defaultWalletId={defaultWalletId} />
-      </FormSheet>
+      {/* --- Quiet line: live value and unrealized P/L, never the lead ------------ */}
+      <p className="-mt-2 flex flex-wrap items-baseline gap-x-1.5 px-1 text-[13px] text-ink-500">
+        <span>Live market value</span>
+        <span className="tabular-nums">{formatRupiah(portfolio.pricedValue)}</span>
+        {" · "}
+        <span
+          className={`tabular-nums ${
+            portfolio.unrealizedPl >= 0 ? "text-positive-600" : "text-negative-600"
+          }`}
+        >
+          {portfolio.unrealizedPl >= 0 ? "▲" : "▼"}{" "}
+          {formatRupiah(Math.abs(portfolio.unrealizedPl))} ({pctPl.toFixed(1)}%)
+        </span>{" "}
+        unrealized
+      </p>
+      {portfolio.missing.length > 0 && (
+        <p
+          className="-mt-3 px-1 text-[12px]"
+          style={{ color: "var(--color-warning-600)" }}
+        >
+          No live price for {portfolio.missing.join(", ")} — excluded from the
+          value and P/L above, so the percentage stays honest.
+        </p>
+      )}
+
+      {/* --- Recording lives in the Add sheet now ---------------------------- */}
+      <p className="px-1 text-[13px] text-ink-500">
+        Record a buy, sell or dividend from <strong>Add</strong>, then{" "}
+        <strong>Trade</strong>.
+      </p>
 
       <StocksTabs
         portfolio={
@@ -342,14 +338,6 @@ export default async function StocksPage() {
               </div>
 
               <div className="space-y-2">
-                <FormSheet triggerLabel="Log a dividend" title="Log a dividend">
-                  <StockDividendForm
-                    wallets={wallets}
-                    defaultWalletId={defaultWalletId}
-                    tickers={tickers}
-                  />
-                </FormSheet>
-
                 {dividendByTicker.size > 0 && (
                   <div className="overflow-hidden rounded-[var(--radius-card)] bg-white shadow-[var(--shadow-xs)]">
                     {[...dividendByTicker.entries()]

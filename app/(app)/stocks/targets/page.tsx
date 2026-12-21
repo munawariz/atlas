@@ -9,8 +9,11 @@ import {
   getAverageBuyPerLot,
   getStockPortfolio,
   getStockTargetsForMonth,
+  getMissedLots,
   getStockTrades,
+  targetControls,
 } from "@/lib/stocks";
+import { getSettings } from "@/lib/settings";
 import { formatRupiah } from "@/lib/format";
 import StockTargetRow from "./StockTargetRow";
 import { saveStockTarget } from "../actions";
@@ -29,11 +32,14 @@ export default async function StockTargetsPage({
     ? (m as string)
     : currentMonthKey();
 
-  const [targets, trades, portfolio, avgBuy] = await Promise.all([
+  const isCurrent = monthKey === currentMonthKey();
+  const [targets, trades, portfolio, avgBuy, settings, missedMap] = await Promise.all([
     getStockTargetsForMonth(monthKey),
     getStockTrades(endOfMonth(monthKey)),
     getStockPortfolio(),
     getAverageBuyPerLot(),
+    getSettings(),
+    isCurrent ? getMissedLots(monthKey) : Promise.resolve(new Map<string, number>()),
   ]);
 
   const boughtThisMonth = new Map<string, number>();
@@ -73,10 +79,27 @@ export default async function StockTargetsPage({
       }
     }
 
+    const bought = boughtThisMonth.get(target.ticker) ?? 0;
+    const controls = targetControls(settings, target.ticker, monthKey);
+    const state: "active" | "waiting" | "done" =
+      bought >= target.lots ? "done" : controls.waiting ? "waiting" : "active";
+
+    // The price a Buy-below is compared with: the one entered on the target, else a live quote.
+    const comparePrice =
+      target.price ?? livePriceOf.get(target.ticker) ?? null;
+
+    // The catch-up prompt appears once a buy has happened this month and earlier months fell short.
+    const missedLots = bought > 0 ? (missedMap.get(target.ticker) ?? 0) : 0;
+
     return {
       target,
-      bought: boughtThisMonth.get(target.ticker) ?? 0,
+      bought,
       priceSource,
+      state,
+      buyBelow: controls.buyBelow,
+      comparePrice,
+      missedLots,
+      missedAmount: perLot == null ? null : Math.round((perLot * missedLots)),
       estimate: perLot == null ? null : Math.round(perLot * target.lots),
     };
   });
@@ -151,6 +174,11 @@ export default async function StockTargetsPage({
               ariaLabel="Speculative price per share"
             />
           </div>
+          <MoneyInput
+            name="buy_below"
+            placeholder="Buy below (optional)"
+            ariaLabel="Buy below price per share"
+          />
           <SubmitButton className="btn btn-primary w-full">Add target</SubmitButton>
         </form>
       </details>
@@ -173,6 +201,11 @@ export default async function StockTargetsPage({
               bought={row.bought}
               priceSource={row.priceSource}
               estimate={row.estimate}
+              state={row.state}
+              buyBelow={row.buyBelow}
+              comparePrice={row.comparePrice}
+              missedLots={row.missedLots}
+              missedAmount={row.missedAmount}
             />
           ))}
         </div>

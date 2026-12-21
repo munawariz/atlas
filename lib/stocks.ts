@@ -2,6 +2,8 @@ import "server-only";
 
 import { cache } from "react";
 import { supabaseServer, isMissingTable } from "./supabaseServer";
+import { getSettings } from "./settings";
+import { prevMonthKey } from "./data";
 
 /**
  * Stocks. Quantity is in LOTS; 1 lot = 100 shares (IDX market convention).
@@ -221,6 +223,83 @@ export async function getStockTargetsForMonth(
   }
 
   return [...resolved.values()].sort((a, b) => a.ticker.localeCompare(b.ticker));
+}
+
+// =============================================================================
+// Target state (waiting, buy-below, catch-up)
+// =============================================================================
+//
+// Stored in `app_settings` (key/value) so no migration is needed:
+//
+//   stock_wait:<TICKER>     YYYY-MM-01  the month the user started holding off; the target is
+//                                       Waiting from that month on, until it is made Active.
+//   stock_below:<TICKER>    price/share an optional "Buy below" price.
+//   stock_catchup:<TICKER>  YYYY-MM-01  months before this no longer count as missed
+//                                       (set when the catch-up prompt is added or dismissed).
+//
+// "Done this month" is never stored: it is derived from this month's buys vs the target.
+
+export const WAIT_KEY = (ticker: string) => `stock_wait:${ticker}`;
+export const BELOW_KEY = (ticker: string) => `stock_below:${ticker}`;
+export const CATCHUP_KEY = (ticker: string) => `stock_catchup:${ticker}`;
+
+export interface TargetControls {
+  /** Waiting for the viewed month. */
+  waiting: boolean;
+  /** "Buy below" price per share, if set. */
+  buyBelow: number | null;
+}
+
+/** Pure: a ticker's Waiting flag (for a month) and Buy-below price from the settings map. */
+export function targetControls(
+  settings: Record<string, string>,
+  ticker: string,
+  monthKey: string
+): TargetControls {
+  const since = settings[WAIT_KEY(ticker)];
+  const below = parseInt(settings[BELOW_KEY(ticker)] ?? "", 10);
+  return {
+    waiting: Boolean(since) && since <= monthKey,
+    buyBelow: Number.isFinite(below) && below > 0 ? below : null,
+  };
+}
+
+/**
+ * Lots a ticker's target asked for in the (up to) three months before `monthKey` that were not
+ * bought, per ticker. Never counts months before the ticker's first buy (a target created today
+ * has no "earlier months"), nor months the user already added or dismissed. It is a prompt, not
+ * a debt: it only ever looks three months back.
+ */
+export async function getMissedLots(monthKey: string): Promise<Map<string, number>> {
+  const [trades, settings] = await Promise.all([getStockTrades(), getSettings()]);
+
+  const firstBuy = new Map<string, string>();
+  const bought = new Map<string, number>();
+  for (const trade of trades) {
+    if (trade.side !== "buy") continue;
+    const month = `${trade.occurred_on.slice(0, 7)}-01`;
+    if (!firstBuy.has(trade.ticker) || month < firstBuy.get(trade.ticker)!) {
+      firstBuy.set(trade.ticker, month);
+    }
+    const key = `${trade.ticker}|${month}`;
+    bought.set(key, (bought.get(key) ?? 0) + trade.lots);
+  }
+
+  const months: string[] = [];
+  for (let m = prevMonthKey(monthKey), i = 0; i < 3; i++, m = prevMonthKey(m)) months.push(m);
+
+  const missed = new Map<string, number>();
+  for (const month of months) {
+    for (const target of await getStockTargetsForMonth(month)) {
+      const first = firstBuy.get(target.ticker);
+      if (!first || month < first) continue;
+      const cutoff = settings[CATCHUP_KEY(target.ticker)];
+      if (cutoff && month < cutoff) continue;
+      const short = target.lots - (bought.get(`${target.ticker}|${month}`) ?? 0);
+      if (short > 0) missed.set(target.ticker, (missed.get(target.ticker) ?? 0) + short);
+    }
+  }
+  return missed;
 }
 
 // =============================================================================

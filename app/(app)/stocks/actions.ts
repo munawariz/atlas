@@ -1,9 +1,20 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
+import { TAGS } from "@/lib/cacheTags";
+import { currentMonthKey } from "@/lib/data";
+import { saveSettings } from "@/lib/settings";
 import { supabaseServer } from "@/lib/supabaseServer";
 import { resolveCategoryId, unmappedError } from "@/lib/settings";
-import { getStockTrades, stockPosition } from "@/lib/stocks";
+import {
+  BELOW_KEY,
+  CATCHUP_KEY,
+  WAIT_KEY,
+  getMissedLots,
+  getStockTargetsForMonth,
+  getStockTrades,
+  stockPosition,
+} from "@/lib/stocks";
 import type { SaveScope } from "@/lib/types";
 
 const digits = (v: FormDataEntryValue | null) =>
@@ -291,6 +302,14 @@ export async function saveStockTarget(formData: FormData): Promise<void> {
 
   if (!ticker || !month || !lots) return;
 
+  // "Buy below" belongs to the ticker, not to a month or a save scope. Only forms that carry
+  // the field touch it (blank clears it).
+  if (formData.has("buy_below")) {
+    const below = digits(formData.get("buy_below"));
+    await saveSettings({ [BELOW_KEY(ticker)]: below > 0 ? String(below) : "" });
+    updateTag(TAGS.appSettings);
+  }
+
   const sb = supabaseServer();
 
   if (scope === "all") {
@@ -347,6 +366,52 @@ export async function deleteStockTarget(formData: FormData): Promise<void> {
   const sb = supabaseServer();
   await sb.from("stock_targets").delete().eq("ticker", ticker);
   await sb.from("stock_target_months").delete().eq("ticker", ticker);
+  await saveSettings({
+    [WAIT_KEY(ticker)]: "",
+    [BELOW_KEY(ticker)]: "",
+    [CATCHUP_KEY(ticker)]: "",
+  });
+  updateTag(TAGS.appSettings);
 
+  revalidateStocks();
+}
+
+/** One tap: hold a target off (Waiting from this month on) or make it Active again. */
+export async function setStockTargetWaiting(formData: FormData): Promise<void> {
+  const ticker = text(formData.get("ticker")).toUpperCase();
+  const month = monthDate(formData.get("month"));
+  const waiting = text(formData.get("waiting")) === "1";
+  if (!ticker || !month) return;
+
+  await saveSettings({ [WAIT_KEY(ticker)]: waiting ? month : "" });
+  updateTag(TAGS.appSettings);
+  revalidateStocks();
+}
+
+/**
+ * The catch-up prompt. "Add it" raises this month's lots by what the earlier months missed;
+ * "Dismiss" just stops counting them. Either way the earlier months are settled for good.
+ */
+export async function resolveCatchUp(formData: FormData): Promise<void> {
+  const ticker = text(formData.get("ticker")).toUpperCase();
+  const add = text(formData.get("add")) === "1";
+  if (!ticker) return;
+
+  const month = currentMonthKey();
+
+  if (add) {
+    const missed = (await getMissedLots(month)).get(ticker) ?? 0;
+    const target = (await getStockTargetsForMonth(month)).find((t) => t.ticker === ticker);
+    if (!target || missed <= 0) return;
+    await supabaseServer()
+      .from("stock_target_months")
+      .upsert(
+        { ticker, month, lots: target.lots + missed, price: target.price },
+        { onConflict: "ticker,month" }
+      );
+  }
+
+  await saveSettings({ [CATCHUP_KEY(ticker)]: month });
+  updateTag(TAGS.appSettings);
   revalidateStocks();
 }
