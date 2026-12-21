@@ -1,17 +1,13 @@
 import ConfirmDeleteButton from "@/components/ConfirmDeleteButton";
-import FormSheet from "@/components/FormSheet";
 import RefreshOnFocus from "@/components/RefreshOnFocus";
 import { ChevronRight } from "@/components/icons";
 import { getCryptoPortfolio, getCryptoTrades } from "@/lib/crypto";
-import { getWallets } from "@/lib/data";
-import { getSettings, mappedWalletId } from "@/lib/settings";
 import {
   formatDateShort,
   formatNumber,
   formatRupiah,
   formatUnits,
 } from "@/lib/format";
-import CryptoTradeForm from "./CryptoTradeForm";
 import { deleteCryptoTrade } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -19,26 +15,36 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Crypto · Atlas" };
 
 export default async function CryptoPage() {
-  const [portfolio, trades, wallets, settings] = await Promise.all([
+  const [portfolio, trades] = await Promise.all([
     getCryptoPortfolio(),
     getCryptoTrades(),
-    getWallets(),
-    getSettings(),
   ]);
 
-  const defaultWalletId = mappedWalletId(settings, wallets, "wallet_crypto");
+  // Total P/L = what sales already made + what the priced coins are up or down right now.
+  const totalPl = portfolio.lifetimeRealizedPl + portfolio.unrealizedPl;
+  // Percentage against everything ever bought, so it still means something after a sell-out.
+  // A coin with no live price is left out of the percentage, like it is left out of the P/L.
+  const everBought = trades
+    .filter((t) => t.side === "buy" && !portfolio.missing.includes(t.symbol))
+    .reduce((sum, t) => sum + t.idr, 0);
+  const pctPl = everBought > 0 ? (totalPl / everBought) * 100 : 0;
+  const hasHistory = trades.length > 0;
 
-  const pctPl =
-    portfolio.pricedCost > 0
-      ? (portfolio.unrealizedPl / portfolio.pricedCost) * 100
-      : 0;
-
-  const symbols = [
-    ...new Set([
-      ...portfolio.holdings.map((h) => h.symbol),
-      ...trades.map((t) => t.symbol),
-    ]),
-  ].sort();
+  // Coins fully sold keep their realized P/L visible here, so past trades still count.
+  const heldSymbols = new Set(portfolio.holdings.map((h) => h.symbol));
+  const soldOutMap = new Map<string, { realizedPl: number; sells: number }>();
+  for (const t of trades) {
+    if (heldSymbols.has(t.symbol)) continue;
+    const entry = soldOutMap.get(t.symbol) ?? { realizedPl: 0, sells: 0 };
+    if (t.side === "sell") {
+      entry.realizedPl += t.realized_pl ?? 0;
+      entry.sells += 1;
+    }
+    soldOutMap.set(t.symbol, entry);
+  }
+  const soldOut = [...soldOutMap.entries()]
+    .map(([symbol, v]) => ({ symbol, ...v }))
+    .sort((a, b) => a.symbol.localeCompare(b.symbol));
 
   return (
     <div className="space-y-5 privacy-scope">
@@ -50,45 +56,52 @@ export default async function CryptoPage() {
         </h1>
       </header>
 
-      {/* --- Portfolio hero ------------------------------------------------ */}
+      {/* --- Total profit/loss hero ------------------------------------------ */}
       <section className="rounded-[var(--radius-card)] bg-forest-800 p-5 on-forest">
         <div className="label" style={{ color: "var(--color-forest-300)" }}>
-          Market value
+          Total profit / loss
         </div>
         <div className="font-display text-[34px] font-extrabold leading-none tracking-[-0.03em] text-white tabular-nums">
-          {formatRupiah(portfolio.pricedValue)}
+          {totalPl < 0 ? "−" : ""}
+          {formatRupiah(Math.abs(totalPl))}
         </div>
-        <div
-          className="mt-1.5 text-[13px] font-semibold tabular-nums"
-          style={{
-            color:
-              portfolio.unrealizedPl >= 0
-                ? "var(--color-lime-500)"
-                : "var(--color-negative-500)",
-          }}
-        >
-          {portfolio.unrealizedPl >= 0 ? "▲" : "▼"}{" "}
-          {formatRupiah(Math.abs(portfolio.unrealizedPl))} ({pctPl.toFixed(1)}%)
-        </div>
+        {hasHistory && (
+          <div
+            className="mt-1.5 text-[13px] font-semibold tabular-nums"
+            style={{
+              color:
+                totalPl >= 0
+                  ? "var(--color-lime-500)"
+                  : "var(--color-negative-500)",
+            }}
+          >
+            {totalPl >= 0 ? "▲" : "▼"} {Math.abs(pctPl).toFixed(1)}%
+          </div>
+        )}
 
         <div className="mt-4 grid grid-cols-2 gap-2">
-          {[
-            { label: "Cost basis", value: portfolio.pricedCost },
-            { label: "Realized P/L", value: portfolio.lifetimeRealizedPl },
-          ].map((cell) => (
-            <div
-              key={cell.label}
-              className="rounded-[14px] p-3"
-              style={{ background: "rgb(255 255 255 / 0.08)" }}
-            >
-              <div className="label" style={{ color: "var(--color-forest-300)" }}>
-                {cell.label}
-              </div>
-              <div className="font-display text-[16px] font-bold text-white tabular-nums">
-                {formatRupiah(cell.value)}
-              </div>
+          <div
+            className="rounded-[14px] p-3"
+            style={{ background: "rgb(255 255 255 / 0.08)" }}
+          >
+            <div className="label" style={{ color: "var(--color-forest-300)" }}>
+              Total invested
             </div>
-          ))}
+            <div className="font-display text-[16px] font-bold text-white tabular-nums">
+              {formatRupiah(portfolio.totalCost)}
+            </div>
+          </div>
+          <div
+            className="rounded-[14px] p-3"
+            style={{ background: "rgb(255 255 255 / 0.08)" }}
+          >
+            <div className="label" style={{ color: "var(--color-forest-300)" }}>
+              Coins held
+            </div>
+            <div className="font-display text-[16px] font-bold text-white">
+              {portfolio.holdings.length}
+            </div>
+          </div>
         </div>
 
         {portfolio.missing.length > 0 && (
@@ -96,27 +109,24 @@ export default async function CryptoPage() {
             className="mt-3 text-[12px]"
             style={{ color: "var(--color-warning-500)" }}
           >
-            No live price for {portfolio.missing.join(", ")} — excluded from the
-            value and P/L above, so the percentage stays honest.
+            No live price for {portfolio.missing.join(", ")}. It is left out of the
+            profit/loss above until a price is available, so the percentage stays honest.
           </p>
         )}
       </section>
 
-      {/* --- Trade form: a sheet, not permanently inline -------------------- */}
-      <FormSheet triggerLabel="Record a trade" title="Record a trade">
-        <CryptoTradeForm
-          wallets={wallets}
-          defaultWalletId={defaultWalletId}
-          symbols={symbols}
-        />
-      </FormSheet>
+      <p className="text-[13px] text-ink-500">
+        Record a buy or sell from Add, then Trade and Crypto.
+      </p>
 
       {/* --- Holdings ------------------------------------------------------ */}
       <section>
         <h2 className="label mb-3">Holdings</h2>
         {portfolio.holdings.length === 0 ? (
           <p className="rounded-[var(--radius-card)] bg-white px-5 py-8 text-center text-[14px] text-ink-500 shadow-[var(--shadow-xs)]">
-            No coins held yet.
+            {hasHistory
+              ? "No coins held right now. Your past trades still count in the total above."
+              : "No coins yet. Add your first trade in Add > Trade > Crypto."}
           </p>
         ) : (
           <div className="space-y-2">
@@ -178,6 +188,11 @@ export default async function CryptoPage() {
                   <div className="border-t border-[var(--border-subtle)] p-4">
                     <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-[13px]">
                       {[
+                        ["Average cost", formatRupiah(Math.round(holding.avgPerUnit))],
+                        [
+                          "Live price",
+                          holding.price == null ? "—" : formatRupiah(Math.round(holding.price)),
+                        ],
                         ["Invested", formatRupiah(holding.costBasis)],
                         ["Proceeds", formatRupiah(holding.proceeds)],
                         ["Realized P/L", formatRupiah(holding.realizedPl)],
@@ -222,6 +237,35 @@ export default async function CryptoPage() {
         )}
       </section>
 
+      {/* --- Sold out ------------------------------------------------------ */}
+      {soldOut.length > 0 && (
+        <section>
+          <h2 className="label mb-3">Sold out</h2>
+          <div className="overflow-hidden rounded-[var(--radius-card)] bg-white shadow-[var(--shadow-xs)]">
+            {soldOut.map((coin, i) => (
+              <div
+                key={coin.symbol}
+                className={`flex items-center justify-between gap-2 px-4 py-2.5 ${
+                  i > 0 ? "border-t border-[var(--border-subtle)]" : ""
+                }`}
+              >
+                <span className="text-[14px] font-medium text-ink-900">
+                  {coin.symbol}
+                </span>
+                <span
+                  className={`text-[14px] font-semibold tabular-nums ${
+                    coin.realizedPl >= 0 ? "text-positive-600" : "text-negative-600"
+                  }`}
+                >
+                  {coin.realizedPl >= 0 ? "+" : "−"}
+                  {formatRupiah(Math.abs(coin.realizedPl))}
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
       {/* --- Recent activity ----------------------------------------------- */}
       {trades.length > 0 && (
         <section>
@@ -244,11 +288,11 @@ export default async function CryptoPage() {
                     {formatDateShort(trade.occurred_on)}
                     {trade.realized_pl != null && trade.realized_pl !== 0 && (
                       <span
-                        className={
+                        className={`tabular-nums ${
                           trade.realized_pl > 0
                             ? "text-positive-600"
                             : "text-negative-600"
-                        }
+                        }`}
                       >
                         {" "}
                         · {trade.realized_pl > 0 ? "+" : "−"}

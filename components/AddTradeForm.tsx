@@ -11,7 +11,9 @@ import {
 } from "@/app/(app)/stocks/actions";
 import { AddEtfTradeForm } from "@/components/AddEtfForms";
 import AddBondForm from "@/components/AddBondForm";
+import AddCryptoForm from "@/components/AddCryptoForm";
 import type { BondAddOptions } from "@/lib/bonds";
+import type { CryptoAddOptions } from "@/lib/crypto";
 import type { EtfAddOptions } from "@/lib/etf";
 import type { Wallet } from "@/lib/types";
 
@@ -34,6 +36,8 @@ export default function AddTradeForm({
   etf,
   bond,
   bondWalletId,
+  crypto,
+  cryptoWalletId,
   onSaved,
 }: {
   wallets: Wallet[];
@@ -43,17 +47,21 @@ export default function AddTradeForm({
   bond: BondAddOptions;
   /** Where a bond buy or coupon books (the bond wallet setting), if mapped. */
   bondWalletId: number | null;
+  crypto: CryptoAddOptions;
+  /** Where a crypto buy or sell books (the crypto wallet setting), if mapped. */
+  cryptoWalletId: number | null;
   onSaved: (label: string) => void;
 }) {
-  const [instrument, setInstrument] = useState<"stock" | "etf" | "bond">("stock");
+  const [instrument, setInstrument] = useState<"stock" | "etf" | "bond" | "crypto">("stock");
 
   return (
     <div className="space-y-2">
-      <PillSwitcher<"stock" | "etf" | "bond">
+      <PillSwitcher<"stock" | "etf" | "bond" | "crypto">
         options={[
           { key: "stock", label: "Stock" },
           { key: "etf", label: "ETF (USD)" },
           { key: "bond", label: "Bond" },
+          { key: "crypto", label: "Crypto" },
         ]}
         value={instrument}
         onChange={setInstrument}
@@ -69,6 +77,14 @@ export default function AddTradeForm({
         />
       ) : instrument === "etf" ? (
         <AddEtfTradeForm options={etf} occurredOn={occurredOn} onSaved={onSaved} />
+      ) : instrument === "crypto" ? (
+        <AddCryptoForm
+          options={crypto}
+          wallets={wallets}
+          occurredOn={occurredOn}
+          defaultWalletId={cryptoWalletId}
+          onSaved={onSaved}
+        />
       ) : (
         <AddBondForm
           options={bond}

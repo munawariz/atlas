@@ -13,6 +13,7 @@ import {
   getWallets,
 } from "@/lib/data";
 import { getBondAddOptions } from "@/lib/bonds";
+import { getCryptoAddOptions } from "@/lib/crypto";
 import { getEtfAddOptions } from "@/lib/etf";
 import { getSettings, mappedWalletId } from "@/lib/settings";
 
@@ -20,7 +21,7 @@ import { getSettings, mappedWalletId } from "@/lib/settings";
 // them here — behind Suspense — rather than in the layout body keeps the shell synchronous:
 // header, nav and the page skeleton stream immediately instead of waiting on six queries.
 async function NavWithOptions() {
-  const [wallets, categories, groups, members, recentCategoryIds, recurring, settings, etf, bond] =
+  const [wallets, categories, groups, members, recentCategoryIds, recurring, settings, etf, bond, crypto] =
     await Promise.all([
       getWallets(),
       getCategories(),
@@ -31,6 +32,7 @@ async function NavWithOptions() {
       getSettings(),
       getEtfAddOptions(),
       getBondAddOptions(),
+      getCryptoAddOptions(),
     ]);
 
   return (
@@ -46,6 +48,8 @@ async function NavWithOptions() {
       etf={etf}
       bondWalletId={mappedWalletId(settings, wallets, "wallet_bond")}
       bond={bond}
+      cryptoWalletId={mappedWalletId(settings, wallets, "wallet_crypto")}
+      crypto={crypto}
     />
   );
 }

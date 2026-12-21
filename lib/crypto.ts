@@ -116,6 +116,16 @@ export async function getCryptoTrades(asOf?: string): Promise<CryptoTrade[]> {
   return asOf ? all.filter((t) => t.occurred_on <= asOf) : all;
 }
 
+/** What the Add sheet's Crypto form needs: coins already traded, for the symbol suggestions. */
+export interface CryptoAddOptions {
+  symbols: string[];
+}
+
+export async function getCryptoAddOptions(): Promise<CryptoAddOptions> {
+  const trades = await getCryptoTrades();
+  return { symbols: [...new Set(trades.map((t) => t.symbol))].sort() };
+}
+
 export interface CryptoPosition {
   /** Units still held. May be dust rather than a clean zero — compare against `DUST`. */
   units: number;

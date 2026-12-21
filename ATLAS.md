@@ -1245,7 +1245,7 @@ app/
     stocks/               page.tsx · actions.ts (trades are recorded from the Add sheet: components/AddTradeForm.tsx)
     stocks/targets/       page.tsx · StockTargetRow.tsx
     bonds/                page.tsx · BondTradeForm.tsx · actions.ts
-    crypto/               page.tsx · CryptoTradeForm.tsx · actions.ts
+    crypto/               page.tsx · actions.ts
     backup/page.tsx
     more/                 page.tsx · ManageRow.tsx · actions.ts   ← the big action hub (~940 lines)
     more/budgets/         page.tsx · BudgetRow.tsx
@@ -1416,13 +1416,17 @@ Portfolio (principal held, coupons received) and a form for buy / sell / coupon.
 units. Deleting a trade removes its ledger row.
 
 ### `/crypto`
-Live portfolio hero (market value, ▲/▼ P/L + %, cost basis, lifetime realized P/L, and a warning
-listing symbols with no live price). Trade form in a `FormSheet` (buy/sell, symbol, coins, IDR,
-wallet, date, plus the same **opening position** checkbox stocks has). Expandable holding cards
-per coin: units, avg/coin → live price, market value and P/L; expanded: invested (= cost basis,
-net of anything sold) / proceeds / realized P/L, and a buy·sell timeline (newest first). Then a recent trades list
-(deletable). A sell books the same two ledger rows a stock sale does — cost basis back out of the
-bucket, P/L as its own income or expense row.
+Hero **Total profit / loss** (realized + unrealized, amount and % against everything bought; a coin with
+no live price is left out of the P/L and the %, with a warning), then Total invested (cost basis still
+held) and Coins held. Expandable holding cards per coin (units, average cost, live price, value, P/L;
+expanded: invested / proceeds / realized P/L and a buy/sell timeline). A **Sold out** list keeps each
+fully-sold coin's realized P/L. With nothing held but history the page shows the total from history,
+never blank. Recent trades are deletable (inline confirm).
+
+Trades are recorded from **Add > Trade > Crypto** (`components/AddCryptoForm.tsx`, Buy / Sell, with
+the same opening-position option) which calls `recordCryptoTrade` unchanged: a sell books the cost
+basis back out plus a separate profit or loss row. The total paid or received includes any fee.
+`lib/crypto.ts` adds `getCryptoAddOptions()` (symbol suggestions for the Add sheet).
 
 ### `/etf`
 Hero in USD: USD cash as the big number (rupiah equivalent at the live rate as a quiet line),

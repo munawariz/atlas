@@ -13,6 +13,7 @@ import AddTradeForm from "@/components/AddTradeForm";
 import { AddUsdMoveForm } from "@/components/AddEtfForms";
 import type { EtfAddOptions } from "@/lib/etf";
 import type { BondAddOptions } from "@/lib/bonds";
+import type { CryptoAddOptions } from "@/lib/crypto";
 import SubmitButton from "@/components/SubmitButton";
 import { X } from "@/components/icons";
 import {
@@ -64,6 +65,7 @@ const EMPTY_ETF: EtfAddOptions = {
 };
 
 const EMPTY_BOND: BondAddOptions = { names: [], scheduled: [] };
+const EMPTY_CRYPTO: CryptoAddOptions = { symbols: [] };
 
 const KIND_ORDER: CategoryKind[] = ["expense", "income", "saving", "investment"];
 
@@ -103,6 +105,8 @@ export default function AddSheet({
   etf = EMPTY_ETF,
   bondWalletId = null,
   bond = EMPTY_BOND,
+  cryptoWalletId = null,
+  crypto = EMPTY_CRYPTO,
   open,
   onClose,
 }: {
@@ -120,6 +124,8 @@ export default function AddSheet({
   etf?: EtfAddOptions;
   bondWalletId?: number | null;
   bond?: BondAddOptions;
+  cryptoWalletId?: number | null;
+  crypto?: CryptoAddOptions;
   open: boolean;
   onClose: () => void;
 }) {
@@ -525,6 +531,8 @@ export default function AddSheet({
                   etf={etf}
                   bond={bond}
                   bondWalletId={bondWalletId}
+                  crypto={crypto}
+                  cryptoWalletId={cryptoWalletId}
                   onSaved={(label) => {
                     setToast(label);
                     onClose();
