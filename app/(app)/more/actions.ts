@@ -7,6 +7,10 @@ import { supabaseServer } from "@/lib/supabaseServer";
 import { SESSION_COOKIE } from "@/lib/auth";
 import { ALL_TAGS, TAGS } from "@/lib/cacheTags";
 import { saveSettings } from "@/lib/settings";
+import { ADJUSTMENT_NOTE } from "@/lib/adjustment";
+import { currentMonthKey, deriveWalletBalances, getOpeningMonth, monthKeyOf } from "@/lib/data";
+import { todayISO } from "@/lib/format";
+import { getWalletUsage } from "@/lib/walletData";
 import type { BudgetPeriod, CategoryKind } from "@/lib/types";
 
 // Local helpers — three lines each, kept per action file by design (ATLAS.md §11).
@@ -56,9 +60,12 @@ function revalidateManage() {
 // Wallets
 // =============================================================================
 
-export async function addWallet(formData: FormData): Promise<void> {
+export async function addWallet(
+  _prev: ManageState,
+  formData: FormData
+): Promise<ManageState> {
   const name = text(formData.get("name"));
-  if (!name) return;
+  if (!name) return { error: "Give the wallet a name." };
 
   const sb = supabaseServer();
   const { data: last } = await sb
@@ -68,11 +75,20 @@ export async function addWallet(formData: FormData): Promise<void> {
     .limit(1)
     .maybeSingle();
 
-  await sb.from("wallets").insert({
+  const { error } = await sb.from("wallets").insert({
     name,
     sort_order: Number(last?.sort_order ?? -1) + 1,
   });
+  if (error) {
+    return {
+      error:
+        error.code === "23505"
+          ? "A wallet with that name already exists."
+          : "Could not add the wallet.",
+    };
+  }
   revalidateManage();
+  return { ok: true, nonce: Date.now() };
 }
 
 export async function renameWallet(id: number, formData: FormData): Promise<void> {
@@ -91,47 +107,152 @@ export async function toggleWalletArchived(
 }
 
 /**
- * Move a wallet up or down.
+ * Write a new wallet order.
  *
- * Renumbers the whole list 0..n rather than swapping two values, so `sort_order` stays
- * gap-free however many times it is reordered.
+ * `activeIds` is the visible (non-archived) list in its new order. Archived wallets keep their
+ * relative order and sit after it, then the whole table is renumbered 0..n — so `sort_order`
+ * stays gap-free however many times it is reordered. Order only matters to the pickers, and
+ * those list active wallets only.
  */
-export async function moveWallet(id: number, delta: number): Promise<void> {
+async function writeWalletOrder(activeIds: number[]): Promise<void> {
   const sb = supabaseServer();
   const { data } = await sb
     .from("wallets")
-    .select("id, sort_order")
+    .select("id, archived")
     .order("sort_order", { ascending: true })
     .order("id", { ascending: true });
 
-  const list = (data ?? []) as { id: number }[];
-  const from = list.findIndex((w) => w.id === id);
-  const to = from + delta;
-  if (from < 0 || to < 0 || to >= list.length) return;
-
-  const [moved] = list.splice(from, 1);
-  list.splice(to, 0, moved);
+  const all = (data ?? []) as { id: number; archived: boolean }[];
+  const activeSet = new Set(all.filter((w) => !w.archived).map((w) => w.id));
+  const moving = activeIds.filter((id) => activeSet.has(id));
+  const named = new Set(moving);
+  // An active wallet missing from the payload (added meanwhile) keeps its place at the end.
+  const rest = all.filter((w) => !w.archived && !named.has(w.id)).map((w) => w.id);
+  const archivedIds = all.filter((w) => w.archived).map((w) => w.id);
+  const merged = [...moving, ...rest, ...archivedIds];
 
   await Promise.all(
-    list.map((w, index) =>
-      sb.from("wallets").update({ sort_order: index }).eq("id", w.id)
+    merged.map((id, index) =>
+      sb.from("wallets").update({ sort_order: index }).eq("id", id)
     )
   );
   revalidateManage();
 }
 
-/** Hard delete, permitted only once the wallet is already archived. */
-export async function deleteWallet(id: number): Promise<void> {
+/** Persist a drag-reorder of the active wallets. */
+export async function reorderWallets(orderedIds: number[]): Promise<void> {
+  if (orderedIds.length < 2) return;
+  await writeWalletOrder(orderedIds);
+}
+
+/** Move a wallet one step up or down among the active wallets (the no-drag path). */
+export async function moveWallet(id: number, delta: number): Promise<void> {
+  const sb = supabaseServer();
+  const { data } = await sb
+    .from("wallets")
+    .select("id")
+    .eq("archived", false)
+    .order("sort_order", { ascending: true })
+    .order("id", { ascending: true });
+
+  const list = ((data ?? []) as { id: number }[]).map((w) => w.id);
+  const from = list.indexOf(id);
+  const to = from + delta;
+  if (from < 0 || to < 0 || to >= list.length) return;
+
+  const [moved] = list.splice(from, 1);
+  list.splice(to, 0, moved);
+  await writeWalletOrder(list);
+}
+
+/**
+ * Hard delete, only for an archived wallet nothing refers to.
+ *
+ * Re-checked here, not just hidden in the UI: a wallet with ledger rows, trades or a card
+ * would lose them (`on delete set null`), so those can only ever be archived.
+ */
+export async function deleteWallet(id: number): Promise<{ error?: string } | void> {
   const sb = supabaseServer();
   const { data: wallet } = await sb
     .from("wallets")
     .select("archived")
     .eq("id", id)
     .maybeSingle();
-  if (!wallet?.archived) return;
+  if (!wallet?.archived) return { error: "Archive the wallet first." };
+
+  if ((await getWalletUsage(id)) > 0) {
+    return { error: "This wallet has history, so it can only be archived." };
+  }
 
   await sb.from("wallets").delete().eq("id", id);
   revalidateManage();
+}
+
+export interface AdjustmentResult {
+  ok?: boolean;
+  error?: string;
+}
+
+/**
+ * "Match real balance": book ONE adjustment row for the exact difference, either direction.
+ *
+ * The row is a one-sided transfer tagged "Adjustment" (lib/adjustment.ts). The Atlas figure
+ * the user saw is sent back and re-checked, so a balance that moved while the sheet was open
+ * is refused rather than booked against a number the user never saw.
+ */
+export async function bookAdjustment(input: {
+  walletId: number;
+  atlas: number;
+  real: number;
+  date: string;
+}): Promise<AdjustmentResult> {
+  const { walletId, atlas, real, date } = input;
+  if (![walletId, atlas, real].every(Number.isSafeInteger)) {
+    return { error: "Enter the real balance as a whole number." };
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { error: "Pick a valid date." };
+
+  const today = todayISO();
+  if (date > today) return { error: "The adjustment cannot be dated in the future." };
+
+  // Rows at or before the opening month are already inside the opening balances, so an
+  // adjustment dated there would change nothing.
+  const openingMonth = await getOpeningMonth();
+  if (monthKeyOf(date) <= openingMonth) {
+    return { error: "Pick a date after the opening month." };
+  }
+
+  const sb = supabaseServer();
+  const { data: wallet } = await sb
+    .from("wallets")
+    .select("id, archived")
+    .eq("id", walletId)
+    .maybeSingle();
+  if (!wallet || wallet.archived) return { error: "That wallet is not available." };
+
+  const balances = await deriveWalletBalances(currentMonthKey());
+  const current = balances.get(walletId) ?? 0;
+  if (current !== atlas) {
+    return { error: "This wallet's balance changed. Close the sheet and open it again." };
+  }
+
+  const diff = real - current;
+  if (diff === 0) return { error: "Nothing to adjust: the balances already match." };
+
+  const { error } = await sb.from("transactions").insert({
+    occurred_on: date,
+    type: "transfer",
+    amount: Math.abs(diff),
+    description: ADJUSTMENT_NOTE,
+    category_id: null,
+    source_wallet_id: diff < 0 ? walletId : null,
+    dest_wallet_id: diff > 0 ? walletId : null,
+  });
+  if (error) return { error: "Could not book the adjustment." };
+
+  revalidateManage();
+  revalidatePath("/charts");
+  return { ok: true };
 }
 
 // =============================================================================

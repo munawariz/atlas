@@ -40,7 +40,6 @@ const PRIMARY: Item[] = [
 const ACCOUNTS: Item[] = [
   { href: "/more/wallets", label: "Wallets", hint: "Where your cash lives", Icon: WalletIcon },
   { href: "/more/cards", label: "Credit cards", hint: "Bill, minimum payment, interest", Icon: CreditCard },
-  { href: "/balances", label: "Starting balances", hint: "What each wallet opened with", Icon: WalletIcon },
 ];
 
 const INVESTMENT: Item[] = [

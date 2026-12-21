@@ -6,6 +6,7 @@ import { supabaseServer, isMissingTable, isMissingFunction } from "./supabaseSer
 import { TAGS } from "./cacheTags";
 import { getSettings } from "./settings";
 import { todayISO } from "./format";
+import { ADJUSTMENT_NOTE, isAdjustment } from "./adjustment";
 import type {
   Budget,
   Category,
@@ -944,7 +945,35 @@ export async function getChartData(): Promise<ChartData> {
   if (error && !isMissingFunction(error)) throw error;
 
   const agg = !error && data ? (data as unknown as ChartAggregates) : await chartAggregatesLegacy();
+
+  // Both paths above treat every transfer as wallet-to-wallet, so it nets to zero in net
+  // worth. A balance adjustment is a one-sided transfer: it really moves net worth, and
+  // nothing else in the chart (flows, categories) should see it.
+  for (const [month, delta] of Object.entries(await adjustmentMonthDeltas())) {
+    agg.monthDelta[month] = (agg.monthDelta[month] ?? 0) + delta;
+  }
   return composeChartData(agg);
+}
+
+/** Net-worth movement per month from balance adjustments (lib/adjustment.ts). */
+async function adjustmentMonthDeltas(): Promise<Record<string, number>> {
+  const sb = supabaseServer();
+  const rows = await paginate<Transaction>(
+    () =>
+      sb
+        .from("transactions")
+        .select("*")
+        .eq("type", "transfer")
+        .eq("description", ADJUSTMENT_NOTE) as unknown as QueryBuilder<Transaction>
+  );
+
+  const deltas: Record<string, number> = {};
+  for (const row of rows) {
+    if (!isAdjustment(row)) continue;
+    const month = monthKeyOf(row.occurred_on);
+    deltas[month] = (deltas[month] ?? 0) + (row.dest_wallet_id != null ? row.amount : -row.amount);
+  }
+  return deltas;
 }
 
 /** Legacy single-pass JS scan — the fallback for an un-migrated database. */

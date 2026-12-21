@@ -900,7 +900,8 @@ Central read layer.
 - `getOpeningBalances()` — reads `wallet_balances` at that month.
 - `deriveWalletBalances(monthKey)` — opening + `Σ monthly_wallet_delta where month <= monthKey`.
 
-> The opening month is both a **read and a write** key — `/balances` upserts at it. Resolve it in
+> The opening month is a **read key** (opening balances are no longer edited in the UI; existing
+> rows stay). Resolve it in
 > one helper and use that everywhere; two call sites disagreeing about which month is "opening"
 > silently corrupts net worth.
 - `getWallets(includeArchived)`, `getCategories(includeArchived)` (defaults `period`/`is_installment`
@@ -914,7 +915,9 @@ Central read layer.
   (income/expense/saving/investment per month), `dailyFlows` (per active day, for the 1-month
   view), `catTotals` (per month+category+kind), `catEntries` (per month+category+**normalized
   description**, with `count`/`total`/`max` so identical notes collapse and the payload stays
-  small), and `networth` (opening baseline + cumulative monthly deltas). Transfers excluded.
+  small), and `networth` (opening baseline + cumulative monthly deltas). Transfers excluded,
+  **except balance Adjustments** (one-sided transfers tagged `Adjustment`, see §Adjustments), which
+  `adjustmentMonthDeltas()` adds to the net-worth delta only (the `fn_chart_data` RPC is unchanged).
   A `withdrawal` **nets against its bucket's kind** (`f[kind] -= amount`) rather than counting
   as its own flow.
 - `getSavingsBuckets(asOf?)` — cumulative per-bucket `contributed`/`withdrawn`/`balance`. Uses
@@ -1238,7 +1241,7 @@ app/
     history/              page.tsx · HistoryClient.tsx · actions.ts · [id]/{page,EditForm,ForexEditForm}
     charts/               page.tsx · ChartsClient.tsx
     savings/page.tsx      redirect → /dashboard?tab=saving
-    balances/             page.tsx · BalancesForm.tsx · actions.ts
+    balances/page.tsx     redirect → /more/wallets
     stocks/               page.tsx · StockTradeForm · StockDividendForm · actions.ts
     stocks/targets/       page.tsx · StockTargetRow.tsx
     bonds/                page.tsx · BondTradeForm.tsx · actions.ts
@@ -1248,7 +1251,7 @@ app/
     more/budgets/         page.tsx · BudgetRow.tsx
     more/cashflow/page.tsx
     more/categories/      page.tsx · CategoryList · CategoryPeriodSelect · CategoryInstallmentToggle
-    more/wallets/page.tsx
+    more/wallets/         page.tsx · WalletList · AddWalletForm · MatchBalanceForm
     more/providers/       page.tsx · ProviderList.tsx
     more/paylater/        page.tsx · PaylaterToggle · PaylaterEdit · PaylaterMonths · PaylaterPayGroup
     more/loans/           page.tsx · PaymentGrid.tsx
@@ -1289,7 +1292,7 @@ all three panels are server-rendered and passed as props):
    day. Shows the day's ▲/▼ delta, a 2-column per-wallet grid, and — if any forex holdings — a
    separate "Forex · in IDR" block (units as of that day, the day's unit change, live rate,
    explicitly labeled *separate* from net worth). Corner controls: `PrivacyToggle` + a Charts link.
-   Empty state links to `/balances`.
+   Empty state links to `/more/wallets`.
 2. **Spent this day** — a `<details>` whose summary is the day's total spend (plus income earned)
    and which expands into the day's expense list.
 3. **Daily budgets · today** — for every category with `period === "daily"`, a clickable row with
@@ -1366,9 +1369,17 @@ the copy that the money is **held outside wallet net worth**. There is no `/more
 `revalidatePath("/savings")` any more.
 
 ### `/balances`
-Edit the per-wallet **opening** balance, stored at `getOpeningMonth()` — resolve it, never assume
-a literal. Shows each wallet's current derived balance alongside, and the resulting net worth.
-Action upserts on `(month, wallet_id)` at that same resolved month.
+Redirects to `/more/wallets`. Opening balances are no longer editable; to correct a wallet use
+**Match real balance** (an Adjustment, below). Existing opening balances are left as they are.
+
+### Adjustments (Match real balance)
+An Adjustment is a **one-sided `transfer`** row: positive difference = `dest_wallet_id` set, source
+null; negative = `source_wallet_id` set, dest null. `category_id` null, description exactly
+`Adjustment` (`lib/adjustment.ts` → `isAdjustment`). No enum value, flag or migration. The delta
+trigger, `bumpWallet`, `deriveWalletBalances` and `trackedTotal` already count one-sided transfers,
+so wallet balances and net worth include it, while budgets, spend/income charts, category totals,
+Spent today, Where it went and expected cashflow (all of which skip transfers) do not. Date must be
+after the opening month and not in the future. Booked by `bookAdjustment` (re-checks the balance).
 
 ### `/stocks`
 Live portfolio hero (market value, ▲/▼ P/L + %, cost, lifetime realized P/L, and a warning listing
@@ -1416,7 +1427,7 @@ name, and an optional opening balance **with its IDR cost** (seeded as a wallet-
 
 ### `/more` (index)
 A settings list: Expected cashflow, then two collapsible groups —
-**Accounts** (Wallets · Credit cards · Starting balances) and **Investment** (Stocks · Bonds ·
+**Accounts** (Wallets · Credit cards) and **Investment** (Stocks · Bonds ·
 Crypto · ETF · Forex), each summary listing what it holds — then Budgets · My Installment ·
 Lending · Categories · Installment providers · Charts · Settings, then a Backup snapshot card and a Log
 out form.
@@ -1441,8 +1452,9 @@ price. Warn when targets are unpriced and therefore uncounted.
 Add form + list with rename / archive-toggle / reorder. Categories are grouped by kind, support
 **drag reorder** (`SortableList` → `reorderCategories`), a **period select**, an
 **installment toggle**, and **hard delete only when already archived** (FK design makes it safe:
-transactions go uncategorized, budgets cascade, paylater unlinks). Wallets reorder with up/down
-buttons that renumber `sort_order` 0..n so ordering is always gap-free.
+transactions go uncategorized, budgets cascade, paylater unlinks). Wallets take a name only, reorder by **drag** (`reorderWallets`, `sort_order` renumbered 0..n,
+gap-free), and have a ⋯ menu: Match real balance / Rename / Archive. Archived wallets sit in a
+collapsed group with Restore; hard delete only when archived with zero history/references.
 
 ### `/more/recurring` ("Recurring")
 Templates for rent, salary, subscriptions: category, wallet, amount, weekly or monthly, next due
@@ -1638,7 +1650,7 @@ so a TLS reverse proxy must sit in front.
 4. `lib/auth.ts`, `lib/supabaseServer.ts`, `proxy.ts`, `/login`.
 5. `app/globals.css`, `app/layout.tsx`, `(app)/layout.tsx`, `components/BottomNav.tsx`.
 6. `lib/data.ts` → `/add` (with `TxnFields`) → `/history` → `/history/[id]`.
-7. `/balances`, `lib/settings.ts`, `/more` index, `/more/wallets`, `/more/categories`.
+7. `/more/wallets`, `lib/settings.ts`, `/more` index, `/more/wallets`, `/more/categories`.
 8. Budgets: `recurring_budgets` resolution → `/more/budgets` → `/more/cashflow`.
 9. `/dashboard` with all three tabs.
 10. Paylater (providers → items → payments), Loans.
@@ -1659,7 +1671,7 @@ so a TLS reverse proxy must sit in front.
 - [ ] Editing a transaction's **date across a month boundary** keeps every wallet balance correct
       (the delta trigger reverses OLD and applies NEW).
 - [ ] Deleting a transaction restores the previous net worth exactly.
-- [ ] Set opening balances → dashboard net worth = opening + all subsequent moves.
+- [ ] Net worth = opening + all subsequent moves (incl. Adjustments).
 - [ ] `saving` reduces net worth and increases the saving bucket (Home Saving tab); `withdrawal` reverses both.
 - [ ] A budget saved with scope `forward` applies to that month and every later month; a `month`
       override wins for exactly one month; `all` wipes both and applies everywhere.
@@ -1694,8 +1706,7 @@ so a TLS reverse proxy must sit in front.
       nothing** — no partial ledger rows, no new categories. The dashboard shows the setup banner.
 - [ ] Auto-detect against a database whose categories use different names maps them correctly and
       creates **no** new categories.
-- [ ] The opening month is read from `app_settings`, never a literal; `/balances` writes to the
-      same month `deriveWalletBalances` reads from.
+- [ ] The opening month is read from `app_settings`, never a literal.
 - [ ] **Adoption test (§18):** run the migration against a *copy* of the existing production
       database, then confirm net worth matches the old instance exactly for both today and a
       month three months back, and that the duplicate-category query returns nothing.

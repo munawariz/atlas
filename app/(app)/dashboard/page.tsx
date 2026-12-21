@@ -409,10 +409,10 @@ export default async function DashboardPage({
                     Add your wallets to see your net worth.
                   </p>
                   <Link
-                    href="/balances"
+                    href="/more/wallets"
                     className="btn btn-accent mt-4 inline-flex no-underline"
                   >
-                    Set starting balances
+                    Add your wallets
                   </Link>
                 </>
               ) : (
@@ -531,7 +531,7 @@ export default async function DashboardPage({
                     n={2}
                     title="Add your wallets"
                     sub="Cash, bank, e-wallet"
-                    href="/balances"
+                    href="/more/wallets"
                   />
                   <SetupStep
                     n={3}

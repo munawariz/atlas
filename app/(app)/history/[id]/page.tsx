@@ -7,9 +7,11 @@ import {
   monthKeyOf,
 } from "@/lib/data";
 import { getForexAccounts, getForexTxnByTxnId } from "@/lib/forex";
+import { isAdjustment } from "@/lib/adjustment";
 import { ChevronLeft } from "@/components/icons";
 import EditForm from "./EditForm";
 import ForexEditForm from "./ForexEditForm";
+import AdjustmentView from "./AdjustmentView";
 
 export const dynamic = "force-dynamic";
 
@@ -50,11 +52,17 @@ export default async function EditTransactionPage({
           <ChevronLeft size={20} />
         </Link>
         <h1 className="font-display text-[24px] font-extrabold tracking-[-0.03em] text-ink-900">
-          {forexTxn ? "Edit conversion" : "Edit transaction"}
+          {forexTxn
+            ? "Edit conversion"
+            : isAdjustment(transaction)
+              ? "Balance adjustment"
+              : "Edit transaction"}
         </h1>
       </header>
 
-      {forexTxn ? (
+      {isAdjustment(transaction) ? (
+        <AdjustmentView transaction={transaction} wallets={wallets} />
+      ) : forexTxn ? (
         <ForexEditForm
           forexTxn={forexTxn}
           accounts={forexAccounts}

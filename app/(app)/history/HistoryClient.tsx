@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import EditSheet from "@/components/EditSheet";
 import { formatDateShort, formatNumber, formatRupiah } from "@/lib/format";
+import { isAdjustment } from "@/lib/adjustment";
 import { TXN_TYPES, type Category, type Transaction, type TxnType, type Wallet } from "@/lib/types";
 import { Search, X, Check } from "@/components/icons";
 import { bulkUpdateTransactions } from "./actions";
@@ -200,6 +201,7 @@ export default function HistoryClient({
     const to =
       txn.dest_wallet_id != null ? walletById.get(txn.dest_wallet_id)?.name : null;
 
+    if (isAdjustment(txn)) return `Match real balance · ${(to ?? from) ?? "?"}`;
     if (txn.type === "transfer") return `${from ?? "?"} → ${to ?? "?"}`;
     if (txn.type === "withdrawal") return `${cat ?? "?"} → ${to ?? "?"}`;
     if (txn.type === "income") return [cat, to].filter(Boolean).join(" · ");
@@ -311,9 +313,18 @@ export default function HistoryClient({
               <h2 className="label mb-3">{formatDateShort(day)}</h2>
               <div className="overflow-hidden rounded-[var(--radius-card)] bg-white shadow-[var(--shadow-xs)]">
                 {rows.map((txn, i) => {
-                  const style = TYPE_STYLE[txn.type];
+                  const adjustment = isAdjustment(txn);
+                  // An adjustment shows its direction like income/expense do: it moved a
+                  // wallet one way, not between two.
+                  const style = adjustment
+                    ? txn.dest_wallet_id != null
+                      ? { prefix: "+", className: "text-positive-600" }
+                      : { prefix: "−", className: "text-negative-600" }
+                    : TYPE_STYLE[txn.type];
                   const isSelected = selected.has(txn.id);
-                  const selectable = !selectedType || selectedType === txn.type;
+                  // Bulk edit would write wallets into the empty slot and break the row.
+                  const selectable =
+                    !adjustment && (!selectedType || selectedType === txn.type);
 
                   const body = (
                     <>
@@ -368,8 +379,9 @@ export default function HistoryClient({
                   }
 
                   // Forex-booked rows are one leg of a conversion — they still get the
-                  // dedicated conversion editor page.
-                  if (forexIds.has(txn.id)) {
+                  // dedicated conversion editor page. A balance adjustment has no fields to
+                  // edit (one wallet, one amount): its page only offers delete.
+                  if (forexIds.has(txn.id) || adjustment) {
                     return (
                       <Link
                         key={txn.id}
