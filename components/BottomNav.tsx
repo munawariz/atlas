@@ -9,6 +9,7 @@ import { OPEN_ADD_EVENT } from "./ReviewDueButton";
 import type { EtfAddOptions } from "@/lib/etf";
 import type { BondAddOptions } from "@/lib/bonds";
 import type { CryptoAddOptions } from "@/lib/crypto";
+import type { ForexAddOptions } from "@/lib/forex";
 import type {
   Category,
   CategoryGroup,
@@ -62,6 +63,7 @@ export default function BottomNav({
   bond,
   cryptoWalletId = null,
   crypto,
+  forex,
   loading = false,
 }: {
   wallets?: Wallet[];
@@ -77,6 +79,7 @@ export default function BottomNav({
   bond?: BondAddOptions;
   cryptoWalletId?: number | null;
   crypto?: CryptoAddOptions;
+  forex?: ForexAddOptions;
   /** True in the layout's Suspense fallback: same visuals, but the sheets stay closed. */
   loading?: boolean;
 }) {
@@ -182,6 +185,7 @@ export default function BottomNav({
             bond={bond}
             cryptoWalletId={cryptoWalletId}
             crypto={crypto}
+            forex={forex}
             open={addOpen}
             onClose={() => setAddOpen(false)}
           />

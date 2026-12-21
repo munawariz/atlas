@@ -149,7 +149,8 @@ export interface ForexTransaction {
   id: number;
   account_id: number;
   occurred_on: string;
-  direction: "buy" | "sell";
+  /** `spend` = foreign currency spent abroad: one rupiah expense, no wallet, no P/L. */
+  direction: "buy" | "sell" | "spend";
   idr: number;
   units: number;
   wallet_id: number | null;

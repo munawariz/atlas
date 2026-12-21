@@ -242,6 +242,103 @@ export async function convertForex(
 }
 
 /**
+ * Spend foreign currency abroad ("Spend in JPY").
+ *
+ * STORED AS: one ordinary `expense` ledger row in rupiah (the chosen category, NO wallet:
+ * `source_wallet_id` and `dest_wallet_id` are both null) plus a `forex_transactions` row with
+ * `direction = 'spend'` that points at it through `txn_id` (the column is plain text, so no
+ * migration). Budgets, charts and History count the expense like any other; no wallet balance
+ * moves because the money left the wallets when it was converted; net worth never held forex.
+ *
+ * The rupiah amount is units x the currency's current AVERAGE COST rate, so the spend takes its
+ * cost basis out of the pool exactly as a sell would (`forexAvgCost` already treats every
+ * non-buy row that way) and no FX gain or loss is booked.
+ */
+export async function spendForex(
+  _prev: ForexState,
+  formData: FormData
+): Promise<ForexState> {
+  const accountId = optInt(formData.get("account_id"));
+  const unitCount = units(formData.get("units"));
+  const categoryId = optInt(formData.get("category_id"));
+  const note = text(formData.get("note"));
+  const occurredOn = text(formData.get("occurred_on"));
+
+  if (!accountId) return { error: "Choose a currency." };
+  if (unitCount <= 0) return { error: "Enter how much you spent." };
+  if (!categoryId) return { error: "Choose a category." };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(occurredOn)) return { error: "Pick a date." };
+
+  const sb = supabaseServer();
+  const { data: account } = await sb
+    .from("forex_accounts")
+    .select("id, currency, units")
+    .eq("id", accountId)
+    .maybeSingle();
+  if (!account) return { error: "That currency no longer exists." };
+
+  const currency = String(account.currency);
+  const currentUnits = Number(account.units ?? 0);
+  if (unitCount > currentUnits) {
+    return { error: `You only hold ${currentUnits} ${currency}.` };
+  }
+
+  const { data: category } = await sb
+    .from("categories")
+    .select("id, kind")
+    .eq("id", categoryId)
+    .maybeSingle();
+  if (!category || category.kind !== "expense") {
+    return { error: "Choose an expense category." };
+  }
+
+  const avgCost = forexAvgCost(await getForexTransactions(accountId));
+  const idr = Math.round(avgCost * unitCount);
+  if (idr <= 0) {
+    return {
+      error: `${currency} has no recorded cost yet, so the spend cannot be priced in rupiah.`,
+    };
+  }
+
+  const { data: created } = await sb
+    .from("transactions")
+    .insert({
+      occurred_on: occurredOn,
+      type: "expense",
+      amount: idr,
+      description: note || `Spent ${currency}`,
+      category_id: categoryId,
+      source_wallet_id: null,
+      dest_wallet_id: null,
+    })
+    .select("id")
+    .maybeSingle();
+  if (!created) return { error: "Could not record the spending." };
+
+  const { error } = await sb.from("forex_transactions").insert({
+    account_id: accountId,
+    occurred_on: occurredOn,
+    direction: "spend",
+    idr,
+    units: unitCount,
+    wallet_id: null,
+    txn_id: Number(created.id),
+  });
+  if (error) {
+    await sb.from("transactions").delete().eq("id", Number(created.id));
+    return { error: error.message };
+  }
+
+  await sb
+    .from("forex_accounts")
+    .update({ units: currentUnits - unitCount })
+    .eq("id", accountId);
+
+  revalidateForex();
+  return { ok: true, nonce: Date.now() };
+}
+
+/**
  * Edit a forex conversion from the History editor.
  *
  * This FULLY REVERTS and RE-BOOKS rather than patching in place. A sell's cost basis depends
@@ -257,10 +354,13 @@ export async function updateForexTransaction(
 
   const { data: existing } = await sb
     .from("forex_transactions")
-    .select("id, account_id")
+    .select("id, account_id, direction")
     .eq("id", id)
     .maybeSingle();
   if (!existing) return { error: "That conversion no longer exists." };
+  if (existing.direction === "spend") {
+    return { error: "Spending is changed by deleting it and adding it again." };
+  }
 
   // Revert first: this restores the balance and clears the old ledger rows, so the re-book
   // computes its cost basis against a log that no longer contains this row.

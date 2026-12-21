@@ -1144,7 +1144,8 @@ full on time, no late fee).
 ### `lib/forex.ts`
 - `FALLBACK_RATE = { JPY: 110 }`.
 - `getForexAccounts` / `getForexTransactions` / `getForexTxnByTxnId(txnId)` (lets the history
-  editor detect a forex row).
+  editor detect a forex row), `getForexAddOptions()` (accounts + average cost for the Add sheet),
+  `getForexSpendCategories(txnIds)` (txn id → category for spend rows).
 - `forexAvgCost(txns)` — **pure**, takes only `direction|idr|units|occurred_on`. Sort chronologically;
   buys add units + cost; sells remove cost proportionally (`cost -= cost * sold/units`). Returns
   `cost / units`, or 0 with no history.
@@ -1255,7 +1256,7 @@ app/
     more/providers/       page.tsx · ProviderList.tsx
     more/paylater/        page.tsx · PaylaterToggle · PaylaterEdit · PaylaterMonths · PaylaterPayGroup
     more/loans/           page.tsx · PaymentGrid.tsx
-    more/forex/           page.tsx · ForexConvert · ForexAddCurrency
+    more/forex/           page.tsx · ForexForms (ForexAddCurrency) · actions (convertForex, spendForex)
     more/settings/page.tsx
 ```
 
@@ -1448,12 +1449,26 @@ picker is hidden while one broker exists. The sheet's options come from `getEtfA
 (layout, one light query).
 
 ### `/more/forex`
-One card per currency: balance in foreign units (labeled **"not in networth"**), Invested (average
-cost basis) vs live Value, ▲/▼ gain/loss and %, live rate vs average rate, realized P/L booked to
-date, and a direct "Set balance" correction form (no transaction booked). Below each card, a
-convert form (buy/sell IDR ↔ currency from a wallet). An "add currency" modal takes an ISO code,
-name, and an optional opening balance **with its IDR cost** (seeded as a wallet-less opening
-`buy` so the holding starts with a cost basis). Finally a month-grouped history log.
+Intro "Held separately because rates move." (forex stays out of net worth.) One card per currency:
+foreign balance first, average rate paid, today's rupiah value (or "No live rate" when the rate is
+0), a one-line gain/loss vs what you paid, and the live rate. A `⋯` menu on each card holds "Set
+balance" (a drift fix, books nothing) and the strong "Delete CUR" confirm. An "add currency" modal
+takes an ISO code, name, and an optional opening balance **with its IDR cost** (seeded as a
+wallet-less opening `buy`). Converting and spending happen from the Add sheet, not on this page.
+Finally a month-grouped history log: Buy / Sell / **Spent** (spend rows show category + rupiah value).
+
+**Add sheet > Forex pill** (`components/AddForexForm.tsx`, options from `getForexAddOptions`):
+- *Convert*: currency, Buy|Sell, rupiah and foreign amounts, wallet, date. The rate is derived
+  (rupiah / foreign) and read-only. Same ledger rows and average-cost rules as before.
+- *Spend in CUR* (`spendForex`): foreign amount, expense category, optional note, date. Lowers the
+  foreign balance (refused beyond it) and books ONE `expense` of `round(units × average cost)` with
+  **both wallets NULL** (no wallet is charged), plus a `forex_transactions` row
+  `direction='spend'` (text column, no migration) linked by `txn_id`. No FX gain/loss is booked.
+- One pool per currency: cash or e-money held in the currency is part of the same balance.
+- Consumers: wallet balances / net worth / SQL trigger ignore a null source, so only budgets,
+  spend charts, "Where it went" and History see the expense. `forexAvgCost` and the units
+  walk-backs already treat any non-buy as an outflow. `trackedTotal` falls by the live value of the
+  units spent. `/history/[id]` routes spend rows to `ForexEditForm`, which only offers delete.
 
 ### `/more` (index)
 A settings list: Expected cashflow, then two collapsible groups —

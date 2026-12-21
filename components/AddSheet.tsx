@@ -14,6 +14,8 @@ import { AddUsdMoveForm } from "@/components/AddEtfForms";
 import type { EtfAddOptions } from "@/lib/etf";
 import type { BondAddOptions } from "@/lib/bonds";
 import type { CryptoAddOptions } from "@/lib/crypto";
+import type { ForexAddOptions } from "@/lib/forex";
+import AddForexForm from "@/components/AddForexForm";
 import SubmitButton from "@/components/SubmitButton";
 import { X } from "@/components/icons";
 import {
@@ -66,6 +68,7 @@ const EMPTY_ETF: EtfAddOptions = {
 
 const EMPTY_BOND: BondAddOptions = { names: [], scheduled: [] };
 const EMPTY_CRYPTO: CryptoAddOptions = { symbols: [] };
+const EMPTY_FOREX: ForexAddOptions = { accounts: [] };
 
 const KIND_ORDER: CategoryKind[] = ["expense", "income", "saving", "investment"];
 
@@ -107,6 +110,7 @@ export default function AddSheet({
   bond = EMPTY_BOND,
   cryptoWalletId = null,
   crypto = EMPTY_CRYPTO,
+  forex = EMPTY_FOREX,
   open,
   onClose,
 }: {
@@ -126,13 +130,14 @@ export default function AddSheet({
   bond?: BondAddOptions;
   cryptoWalletId?: number | null;
   crypto?: CryptoAddOptions;
+  forex?: ForexAddOptions;
   open: boolean;
   onClose: () => void;
 }) {
   const [state, formAction] = useActionState(addTransaction, INITIAL);
 
   // "Transaction" is the category flow below; "Trade" is a stock buy / sell / dividend.
-  const [mode, setMode] = useState<"transaction" | "trade" | "usd">("transaction");
+  const [mode, setMode] = useState<"transaction" | "trade" | "usd" | "forex">("transaction");
   const [tabKey, setTabKey] = useState("recent");
   const [categoryId, setCategoryId] = useState<number | null>(null);
   const [sourceWalletId, setSourceWalletId] = useState<number | null>(null);
@@ -487,7 +492,7 @@ export default function AddSheet({
                 otherwise compress these fixed-height rows into the grid below. */}
             <div className="flex shrink-0 items-center gap-2 px-5 pb-2 pt-4">
               <h2 className="min-w-0 flex-1 truncate font-display text-[18px] font-bold text-ink-900">
-                {isTrade ? "Record a trade" : mode === "usd" ? "Top up / withdraw USD" : "Add a transaction"}
+                {isTrade ? "Record a trade" : mode === "usd" ? "Top up / withdraw USD" : mode === "forex" ? "Convert or spend foreign currency" : "Add a transaction"}
               </h2>
               {/* Date, compact in the top-right corner. Almost always "today". */}
               <input
@@ -509,11 +514,12 @@ export default function AddSheet({
 
             {/* --- Transaction / Trade ------------------------------------- */}
             <div className="shrink-0 px-5 pb-2">
-              <PillSwitcher<"transaction" | "trade" | "usd">
+              <PillSwitcher<"transaction" | "trade" | "usd" | "forex">
                 options={[
                   { key: "transaction", label: "Transaction" },
                   { key: "trade", label: "Trade" },
                   { key: "usd", label: "USD" },
+                  { key: "forex", label: "Forex" },
                 ]}
                 value={mode}
                 onChange={setMode}
@@ -546,6 +552,19 @@ export default function AddSheet({
                   wallets={wallets}
                   occurredOn={occurredOn}
                   defaultWalletId={etfWalletId}
+                  onSaved={(label) => {
+                    setToast(label);
+                    onClose();
+                  }}
+                />
+              </div>
+            ) : mode === "forex" ? (
+              <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5 pt-1">
+                <AddForexForm
+                  options={forex}
+                  wallets={wallets}
+                  categories={categories.filter((c) => !c.archived && c.kind === "expense")}
+                  occurredOn={occurredOn}
                   onSaved={(label) => {
                     setToast(label);
                     onClose();

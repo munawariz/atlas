@@ -1,17 +1,17 @@
 import Link from "next/link";
 import ConfirmDeleteButton from "@/components/ConfirmDeleteButton";
-import FormSheet from "@/components/FormSheet";
 import SubmitButton from "@/components/SubmitButton";
 import { ChevronLeft, ChevronRight } from "@/components/icons";
-import { getWallets, monthKeyOf } from "@/lib/data";
+import { getCategories, monthKeyOf } from "@/lib/data";
 import {
   forexAvgCost,
   getForexAccounts,
   getForexRate,
+  getForexSpendCategories,
   getForexTransactions,
 } from "@/lib/forex";
 import { formatDateShort, formatMonth, formatRupiah } from "@/lib/format";
-import { ForexAddCurrency, ForexConvert } from "./ForexForms";
+import { ForexAddCurrency } from "./ForexForms";
 import { deleteForexAccount, deleteForexTransaction, setForexBalance } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -19,10 +19,11 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Forex · Atlas" };
 
 export default async function ForexPage() {
-  const [accounts, wallets] = await Promise.all([
+  const [accounts, categories] = await Promise.all([
     getForexAccounts(),
-    getWallets(),
+    getCategories(true),
   ]);
+  const categoryName = new Map(categories.map((c) => [c.id, c.name]));
 
   const cards = await Promise.all(
     accounts.map(async (account) => {
@@ -36,9 +37,8 @@ export default async function ForexPage() {
       const value = Math.round(rate * account.units);
       const gain = value - invested;
       const pct = invested > 0 ? (gain / invested) * 100 : 0;
-      const realized = txns.reduce((sum, t) => sum + (t.realized_pl ?? 0), 0);
 
-      return { account, txns, rate, avgCost, invested, value, gain, pct, realized };
+      return { account, txns, rate, avgCost, invested, value, gain, pct };
     })
   );
 
@@ -48,6 +48,12 @@ export default async function ForexPage() {
       card.txns.map((txn) => ({ ...txn, currency: card.account.currency }))
     )
     .sort((a, b) => (a.occurred_on < b.occurred_on ? 1 : -1));
+
+  const spendCats = await getForexSpendCategories(
+    allTxns
+      .filter((t) => t.direction === "spend" && t.txn_id != null)
+      .map((t) => t.txn_id as number)
+  );
 
   const byMonth = new Map<string, typeof allTxns>();
   for (const txn of allTxns) {
@@ -72,11 +78,7 @@ export default async function ForexPage() {
         </h1>
       </header>
 
-      <p className="text-[14px] text-ink-500">
-        Foreign currency is tracked in its own units and is{" "}
-        <strong>never counted in your IDR net worth</strong>. The rupiah figures
-        below are a live reference, not a booked value.
-      </p>
+      <p className="text-[14px] text-ink-500">Held separately because rates move.</p>
 
       <ForexAddCurrency />
 
@@ -85,143 +87,109 @@ export default async function ForexPage() {
           No currencies yet.
         </p>
       ) : (
-        <div className="space-y-2">
-          {/*
-            Each card used to render its full 6-row stat grid plus a permanently-open Convert
-            form by default, for every currency held — the same "heaviest content by default"
-            problem Stocks' holdings already solved with a collapsed summary. Collapsed to a
-            one-line summary here too, matching that pattern (atlas-ux-review.md, Deep dive).
-          */}
-          {cards.map((card) => (
-            <details
-              key={card.account.id}
-              className="overflow-hidden rounded-[var(--radius-card)] bg-white shadow-[var(--shadow-xs)]"
-            >
-              <summary className="flex items-center gap-3 px-4 py-3">
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[15px] font-bold text-ink-900">
-                    {card.account.name}
-                  </span>
-                  <span className="block text-[13px] text-ink-500 tabular-nums">
-                    {card.account.units.toLocaleString()} {card.account.currency}
-                  </span>
-                </span>
+        <>
+          <div className="space-y-3">
+            {cards.map((card) => {
+              const cur = card.account.currency;
+              return (
+                <section
+                  key={card.account.id}
+                  className="rounded-[var(--radius-card)] bg-white p-5 shadow-[var(--shadow-xs)]"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="label">{card.account.name}</div>
 
-                <span className="shrink-0 text-right">
-                  <span className="block text-[15px] font-bold text-ink-900 tabular-nums">
-                    {formatRupiah(card.value)}
-                  </span>
-                  <span
-                    className={`block text-[12px] font-semibold tabular-nums ${
-                      card.gain >= 0 ? "text-positive-600" : "text-negative-600"
-                    }`}
-                  >
-                    {card.gain >= 0 ? "▲" : "▼"} {formatRupiah(Math.abs(card.gain))} (
-                    {card.pct.toFixed(1)}%)
-                  </span>
-                </span>
-
-                <span className="chevron shrink-0 text-ink-300">
-                  <ChevronRight size={18} />
-                </span>
-              </summary>
-
-              <div className="space-y-3 border-t border-[var(--border-subtle)] p-4">
-                <span className="badge bg-cream-200 text-ink-700">
-                  not in networth
-                </span>
-
-                <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-[13px]">
-                  {[
-                    ["Invested", formatRupiah(card.invested)],
-                    ["Value now", formatRupiah(card.value)],
-                    [
-                      "Gain / loss",
-                      `${card.gain >= 0 ? "▲" : "▼"} ${formatRupiah(
-                        Math.abs(card.gain)
-                      )} (${card.pct.toFixed(1)}%)`,
-                    ],
-                    ["Realized P/L", formatRupiah(card.realized)],
-                    [
-                      "Live rate",
-                      `${formatRupiah(Math.round(card.rate))} / ${card.account.currency}`,
-                    ],
-                    [
-                      "Average rate",
-                      `${formatRupiah(Math.round(card.avgCost))} / ${card.account.currency}`,
-                    ],
-                  ].map(([label, value]) => (
-                    <div key={label} className="flex justify-between gap-2">
-                      <dt className="text-ink-500">{label}</dt>
-                      <dd
-                        className={`font-semibold tabular-nums ${
-                          label === "Gain / loss"
-                            ? card.gain >= 0
-                              ? "text-positive-600"
-                              : "text-negative-600"
-                            : "text-ink-900"
-                        }`}
+                    {/* Rare actions live in a small menu, not on the card face. */}
+                    <details className="relative">
+                      <summary
+                        aria-label={`Options for ${cur}`}
+                        className="cursor-pointer list-none px-2 text-[18px] leading-none text-ink-500"
                       >
-                        {value}
+                        ⋯
+                      </summary>
+                      <div className="absolute right-0 z-10 mt-1 w-[260px] space-y-3 rounded-[var(--radius-card)] bg-white p-3 shadow-[var(--shadow-md,0_8px_24px_rgb(0_0_0/0.12))]">
+                        <form action={setForexBalance} className="space-y-1.5">
+                          <input type="hidden" name="account_id" value={card.account.id} />
+                          <div className="text-[13px] font-semibold text-ink-900">Set balance</div>
+                          <div className="flex gap-2">
+                            <input
+                              name="units"
+                              inputMode="decimal"
+                              defaultValue={card.account.units}
+                              aria-label={`Corrected ${cur} balance`}
+                              className="field flex-1"
+                            />
+                            <SubmitButton className="btn btn-sm btn-outline shrink-0">
+                              Set
+                            </SubmitButton>
+                          </div>
+                          <p className="text-[12px] text-ink-500">
+                            Fixes a drift. No transaction is booked.
+                          </p>
+                        </form>
+                        <div className="border-t border-[var(--border-subtle)] pt-3">
+                          <ConfirmDeleteButton
+                            action={deleteForexAccount.bind(null, card.account.id)}
+                            message={`Delete ${cur} entirely? This removes every conversion and spending recorded against it and all of its ledger rows. There is no per-row way to rebuild this.`}
+                            variant="block"
+                            triggerLabel={`Delete ${cur}`}
+                            className="btn btn-ghost w-full text-[13px] text-negative-600"
+                          />
+                        </div>
+                      </div>
+                    </details>
+                  </div>
+
+                  <div className="mt-1 font-display text-[34px] font-extrabold leading-none tracking-[-0.03em] text-ink-900">
+                    <span className="tabular-nums">{card.account.units.toLocaleString()}</span>{" "}
+                    <span className="text-[18px] font-bold text-ink-500">{cur}</span>
+                  </div>
+
+                  <dl className="mt-3 space-y-1 text-[13px]">
+                    <div className="flex justify-between gap-2">
+                      <dt className="text-ink-500">Average rate paid</dt>
+                      <dd className="font-semibold text-ink-900 tabular-nums">
+                        {formatRupiah(Math.round(card.avgCost))} per {cur}
                       </dd>
                     </div>
-                  ))}
-                </dl>
+                    <div className="flex justify-between gap-2">
+                      <dt className="text-ink-500">Worth today</dt>
+                      <dd className="font-semibold text-ink-900 tabular-nums">
+                        {card.rate > 0 ? formatRupiah(card.value) : "No live rate"}
+                      </dd>
+                    </div>
+                  </dl>
 
-                {/* Deep dive: a sheet, not a permanently-open form per currency. */}
-                <div className="border-t border-[var(--border-subtle)] pt-3">
-                  <FormSheet
-                    triggerLabel={`Convert ${card.account.currency}`}
-                    title={`Convert ${card.account.currency}`}
-                  >
-                    <ForexConvert
-                      accountId={card.account.id}
-                      currency={card.account.currency}
-                      wallets={wallets}
-                    />
-                  </FormSheet>
-                </div>
-
-                <details className="border-t border-[var(--border-subtle)] pt-3">
-                  <summary className="text-[13px] font-semibold text-forest-800">
-                    Correct the balance
-                  </summary>
-                  <form action={setForexBalance} className="mt-2 flex gap-2">
-                    <input
-                      type="hidden"
-                      name="account_id"
-                      value={card.account.id}
-                    />
-                    <input
-                      name="units"
-                      inputMode="decimal"
-                      defaultValue={card.account.units}
-                      aria-label="Corrected balance"
-                      className="field flex-1"
-                    />
-                    <SubmitButton className="btn btn-sm btn-outline shrink-0">
-                      Set
-                    </SubmitButton>
-                  </form>
-                  <p className="mt-1.5 text-[13px] text-ink-500">
-                    Sets the balance directly. No transaction is booked, so use it
-                    only to fix a drift.
+                  {card.rate > 0 && (
+                    <p
+                      className={`mt-2 text-[13px] font-semibold tabular-nums ${
+                        card.gain >= 0 ? "text-positive-600" : "text-negative-600"
+                      }`}
+                    >
+                      {card.gain >= 0 ? "▲" : "▼"} {formatRupiah(Math.abs(card.gain))} (
+                      {card.pct.toFixed(1)}%) vs what you paid
+                    </p>
+                  )}
+                  <p className="mt-1 text-[12px] text-ink-500">
+                    {card.rate > 0 && (
+                      <>
+                        <span className="tabular-nums">
+                          Live rate {formatRupiah(Math.round(card.rate))} per {cur}
+                        </span>
+                        .{" "}
+                      </>
+                    )}
+                    Cash and e-money {cur} count as part of this balance.
                   </p>
-                </details>
+                </section>
+              );
+            })}
+          </div>
 
-                <div className="border-t border-[var(--border-subtle)] pt-3">
-                  <ConfirmDeleteButton
-                    action={deleteForexAccount.bind(null, card.account.id)}
-                    message={`Delete ${card.account.currency} entirely? This removes every conversion recorded against it and all of its ledger rows — unlike a single conversion, there is no per-row way to rebuild this.`}
-                    variant="block"
-                    triggerLabel={`Delete ${card.account.currency}`}
-                    className="btn btn-ghost w-full text-[13px] text-negative-600"
-                  />
-                </div>
-              </div>
-            </details>
-          ))}
-        </div>
+          <p className="text-[13px] text-ink-500">
+            Convert or spend from Add, then Forex.
+          </p>
+        </>
       )}
 
       {byMonth.size > 0 && (
@@ -242,18 +210,29 @@ export default async function ForexPage() {
                   >
                     <span className="min-w-0 flex-1">
                       <span className="block text-[14px] font-medium text-ink-900">
-                        {txn.direction === "buy" ? "Buy" : "Sell"}{" "}
+                        {txn.direction === "buy"
+                          ? "Buy"
+                          : txn.direction === "spend"
+                            ? "Spent"
+                            : "Sell"}{" "}
                         {txn.units.toLocaleString()} {txn.currency}
                       </span>
                       <span className="block text-[12px] text-ink-500">
                         {formatDateShort(txn.occurred_on)}
+                        {txn.direction === "spend" && txn.txn_id != null && (
+                          <>
+                            {" "}
+                            ·{" "}
+                            {categoryName.get(spendCats.get(txn.txn_id) ?? -1) ?? "Uncategorized"}
+                          </>
+                        )}
                         {txn.realized_pl != null && txn.realized_pl !== 0 && (
                           <span
-                            className={
+                            className={`tabular-nums ${
                               txn.realized_pl > 0
                                 ? "text-positive-600"
                                 : "text-negative-600"
-                            }
+                            }`}
                           >
                             {" "}
                             · {txn.realized_pl > 0 ? "+" : "−"}
@@ -267,8 +246,12 @@ export default async function ForexPage() {
                     </span>
                     <ConfirmDeleteButton
                       action={deleteForexTransaction.bind(null, txn.id)}
-                      message="Delete this conversion? It reverses both ledger rows it booked and restores the balance it moved."
-                      triggerLabel="Delete conversion"
+                      message={
+                        txn.direction === "spend"
+                          ? "Delete this spending? It removes the rupiah expense and puts the amount back into your balance."
+                          : "Delete this conversion? It reverses both ledger rows it booked and restores the balance it moved."
+                      }
+                      triggerLabel={txn.direction === "spend" ? "Delete spending" : "Delete conversion"}
                     />
                   </div>
                 ))}

@@ -53,7 +53,9 @@ export default async function EditTransactionPage({
         </Link>
         <h1 className="font-display text-[24px] font-extrabold tracking-[-0.03em] text-ink-900">
           {forexTxn
-            ? "Edit conversion"
+            ? forexTxn.direction === "spend"
+              ? "Forex spending"
+              : "Edit conversion"
             : isAdjustment(transaction)
               ? "Balance adjustment"
               : "Edit transaction"}

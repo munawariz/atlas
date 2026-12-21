@@ -35,7 +35,28 @@ export default function ForexEditForm({
     async (_prev: ForexState, formData: FormData) => bound(formData),
     INITIAL
   );
-  const [direction, setDirection] = useState<"buy" | "sell">(forexTxn.direction);
+  const [direction, setDirection] = useState<"buy" | "sell">(
+    forexTxn.direction === "sell" ? "sell" : "buy"
+  );
+
+  if (forexTxn.direction === "spend") {
+    return (
+      <div className="space-y-4">
+        <p className="rounded-[var(--radius-card)] bg-sage-100 p-4 text-[13px] text-ink-700">
+          This entry was booked by <strong>spending foreign currency</strong>. It is priced at the
+          currency&rsquo;s average cost, so it is not edited in place. Delete it and add it again
+          from Add, then Forex, if something is wrong. Deleting puts the amount back into your
+          balance.
+        </p>
+        <ConfirmDeleteButton
+          action={deleteForexTransaction.bind(null, forexTxn.id)}
+          message="Delete this spending? It removes the rupiah expense and puts the amount back into your foreign balance."
+          variant="block"
+          triggerLabel="Delete spending"
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4">

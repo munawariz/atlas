@@ -53,7 +53,7 @@ const getAllForexTransactions = cache(async (): Promise<ForexTransaction[]> => {
     id: Number(row.id),
     account_id: Number(row.account_id),
     occurred_on: String(row.occurred_on),
-    direction: row.direction as "buy" | "sell",
+    direction: row.direction as ForexTransaction["direction"],
     idr: Number(row.idr ?? 0),
     units: Number(row.units ?? 0),
     wallet_id: row.wallet_id == null ? null : Number(row.wallet_id),
@@ -115,7 +115,7 @@ export async function getForexTxnByTxnId(
     id: Number(row.id),
     account_id: Number(row.account_id),
     occurred_on: String(row.occurred_on),
-    direction: row.direction as "buy" | "sell",
+    direction: row.direction as ForexTransaction["direction"],
     idr: Number(row.idr ?? 0),
     units: Number(row.units ?? 0),
     wallet_id: row.wallet_id == null ? null : Number(row.wallet_id),
@@ -162,6 +162,54 @@ export function forexCostBasis(
   units: number
 ): number {
   return Math.round(forexAvgCost(txns) * units);
+}
+
+/** A currency as the Add sheet needs it: balance and the average rupiah cost of one unit. */
+export interface ForexAddOption {
+  id: number;
+  currency: string;
+  name: string;
+  units: number;
+  avgRate: number;
+}
+
+export interface ForexAddOptions {
+  accounts: ForexAddOption[];
+}
+
+export async function getForexAddOptions(): Promise<ForexAddOptions> {
+  const [accounts, all] = await Promise.all([
+    getForexAccounts(),
+    getForexTransactions(),
+  ]);
+  return {
+    accounts: accounts.map((a) => ({
+      id: a.id,
+      currency: a.currency,
+      name: a.name,
+      units: a.units,
+      avgRate: forexAvgCost(all.filter((t) => t.account_id === a.id)),
+    })),
+  };
+}
+
+/**
+ * Category id of the rupiah expense each `spend` row booked, keyed by its ledger txn id, so the
+ * Forex log can say what a trip's money went on.
+ */
+export async function getForexSpendCategories(
+  txnIds: number[]
+): Promise<Map<number, number | null>> {
+  const out = new Map<number, number | null>();
+  if (txnIds.length === 0) return out;
+  const { data } = await supabaseServer()
+    .from("transactions")
+    .select("id, category_id")
+    .in("id", txnIds);
+  for (const row of (data ?? []) as { id: number; category_id: number | null }[]) {
+    out.set(Number(row.id), row.category_id == null ? null : Number(row.category_id));
+  }
+  return out;
 }
 
 /**
