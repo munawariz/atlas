@@ -32,15 +32,6 @@ export const dynamic = "force-dynamic";
 
 export const metadata = { title: "Home · Atlas" };
 
-/** Weeks run Monday→Sunday. */
-function startOfWeek(iso: string): string {
-  const [y, m, d] = iso.split("-").map((p) => parseInt(p, 10));
-  const date = new Date(Date.UTC(y, m - 1, d));
-  const dow = (date.getUTCDay() + 6) % 7; // Monday = 0
-  date.setUTCDate(date.getUTCDate() - dow);
-  return date.toISOString().slice(0, 10);
-}
-
 export default async function DashboardPage({
   searchParams,
 }: {
@@ -160,22 +151,6 @@ export default async function DashboardPage({
     .filter((row) => row.budget > 0 || row.spent > 0);
 
   // --- Budget vs actual, monthly equivalents --------------------------------
-  const weekStart = startOfWeek(day);
-
-  function actualFor(category: Category): { spent: number; txns: Transaction[] } {
-    // A weekly budget is judged against this week; everything else against the month, then
-    // converted to a monthly equivalent so the panel reads consistently.
-    const txns = monthTxns.filter((t) => {
-      if (t.category_id !== category.id) return false;
-      if (category.period === "daily") return t.occurred_on === day;
-      if (category.period === "weekly") {
-        return t.occurred_on >= weekStart && t.occurred_on <= day;
-      }
-      return true;
-    });
-    return { spent: txns.reduce((sum, t) => sum + t.amount, 0), txns };
-  }
-
   const budgetCards = (["expense", "income", "saving"] as const).map((kind) => {
     const rows = categories
       .filter((c) => c.kind === kind && !c.archived)
@@ -188,15 +163,11 @@ export default async function DashboardPage({
         if (raw <= 0) return null;
 
         const budget = auto ? raw : monthlyEquivalent(raw, category.period);
-        const { spent, txns } = actualFor(category);
-        const actual = auto
-          ? (spentByCategory.get(category.id) ?? 0)
-          : category.period === "monthly" || category.period === "yearly"
-            ? (spentByCategory.get(category.id) ?? 0)
-            : spent;
+        // Always the whole month: the budget beside it is a month's worth at every cadence.
+        const actual = spentByCategory.get(category.id) ?? 0;
 
         const pct = budget > 0 ? (actual / budget) * 100 : 0;
-        return { category, budget, actual, pct, txns, auto: Boolean(auto) };
+        return { category, budget, actual, pct, auto: Boolean(auto) };
       })
       .filter((row): row is NonNullable<typeof row> => row !== null)
       .sort((a, b) => b.pct - a.pct);
@@ -646,7 +617,6 @@ interface BudgetCardData {
     budget: number;
     actual: number;
     pct: number;
-    txns: Transaction[];
     auto: boolean;
   }[];
   budgetTotal: number;
