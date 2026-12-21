@@ -18,10 +18,13 @@ export default function ProgressRing({
   pct,
   size = 44,
   stroke = 4,
+  percentSign = false,
 }: {
   pct: number;
   size?: number;
   stroke?: number;
+  /** Print "40%" rather than "40" in the centre. */
+  percentSign?: boolean;
 }) {
   const radius = (size - stroke) / 2;
   const circumference = 2 * Math.PI * radius;
@@ -67,6 +70,7 @@ export default function ProgressRing({
         fill="var(--color-ink-900)"
       >
         {Math.round(pct)}
+        {percentSign ? "%" : ""}
       </text>
     </svg>
   );

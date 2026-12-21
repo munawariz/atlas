@@ -1,8 +1,19 @@
 import Link from "next/link";
+import type { CSSProperties } from "react";
 import DaySwitcher from "@/components/DaySwitcher";
 import RefreshOnFocus from "@/components/RefreshOnFocus";
 import ReviewDueButton from "@/components/ReviewDueButton";
-import { ChevronRight, CreditCard, LineChart } from "@/components/icons";
+import OpenAddButton from "@/components/OpenAddButton";
+import Sparkline from "@/components/Sparkline";
+import BudgetCard, { type BudgetCardData } from "@/components/BudgetCard";
+import {
+  AlertCircle,
+  Calendar,
+  Check,
+  ChevronRight,
+  CreditCard,
+  LineChart,
+} from "@/components/icons";
 import { getCreditCards } from "@/lib/creditCards";
 import {
   bumpWallet,
@@ -24,16 +35,34 @@ import { itemActiveIn, loanAutoBudget } from "@/lib/autoBudget";
 import { getForexAccounts, getForexRate, getForexTransactions } from "@/lib/forex";
 import { getAverageBuyPerLot, getStockTargetsForMonth, getStockTrades, LOT_SIZE } from "@/lib/stocks";
 import { missingSettings } from "@/lib/settings";
-import { formatDateShort, formatMonth, formatRupiah, monthName, todayISO } from "@/lib/format";
+import {
+  formatDateShort,
+  formatMonth,
+  formatRupiah,
+  formatRupiahShort,
+  monthName,
+  todayISO,
+} from "@/lib/format";
+import { netWorthSeries, seriesStart } from "@/lib/netWorthSeries";
 import { addDays, dueEntries, type RecurringItem } from "@/lib/recurring";
 import type { Category, Transaction } from "@/lib/types";
 import StatsTabs from "./StatsTabs";
-import SpendBreakdown, { type BreakdownSlice } from "./SpendBreakdown";
-import ProgressRing, { remainingLabel, usageColor } from "./ProgressRing";
+import WhereItWent from "./WhereItWent";
+import type { BreakdownSlice } from "./SpendBreakdown";
+import ProgressRing, { remainingLabel } from "./ProgressRing";
 
 export const dynamic = "force-dynamic";
 
 export const metadata = { title: "Home · Atlas" };
+
+const SPARK_DAYS = 30;
+
+/** Card entrance: --animate-rise, staggered 40ms, five cards at most. */
+function rise(i: number): CSSProperties {
+  return { animation: "var(--animate-rise)", animationDelay: `${Math.min(i, 4) * 40}ms` };
+}
+
+const CARD = "rounded-[var(--radius-card)] bg-white shadow-[var(--shadow-xs)]";
 
 export default async function DashboardPage({
   searchParams,
@@ -43,6 +72,10 @@ export default async function DashboardPage({
   const { d } = await searchParams;
   const day = /^\d{4}-\d{2}-\d{2}$/.test(d ?? "") ? (d as string) : todayISO();
   const monthKey = monthKeyOf(day);
+
+  // The sparkline reaches 29 days back; early in a month that is into the previous one.
+  const sparkNeedsPrev = seriesStart(day, SPARK_DAYS) < monthKey;
+  const prevKey = prevMonthKey(monthKey);
 
   const [
     wallets,
@@ -61,11 +94,13 @@ export default async function DashboardPage({
     missing,
     creditCards,
     recurring,
+    prevTxns,
+    prevStartBalances,
   ] = await Promise.all([
     getWallets(),
     getCategories(true),
     getMonthTransactions(monthKey),
-    deriveWalletBalances(prevMonthKey(monthKey)),
+    deriveWalletBalances(prevKey),
     getBudgetsForMonth(monthKey),
     loanAutoBudget(monthKey),
     getPaylaterItems(),
@@ -78,6 +113,8 @@ export default async function DashboardPage({
     missingSettings(),
     getCreditCards(),
     getRecurringEntries(),
+    sparkNeedsPrev ? getMonthTransactions(prevKey) : Promise.resolve([] as Transaction[]),
+    sparkNeedsPrev ? deriveWalletBalances(prevMonthKey(prevKey)) : Promise.resolve(null),
   ]);
 
   const catById = new Map(categories.map((c) => [c.id, c]));
@@ -118,21 +155,34 @@ export default async function DashboardPage({
   }
 
   const netWorth = sumCash(balances);
+  const dayBase = netWorth - dayDelta;
+  const dayPct = dayBase !== 0 ? (dayDelta / Math.abs(dayBase)) * 100 : null;
+
+  // 30 daily points ending on the selected day, same rule as the number above. One pass over
+  // the transactions since day-29 (plus last month's when the window crosses a month edge).
+  const spark =
+    cashWallets.length === 0
+      ? []
+      : netWorthSeries({
+          startBalances: sparkNeedsPrev && prevStartBalances ? prevStartBalances : startBalances,
+          txns: sparkNeedsPrev ? [...prevTxns, ...monthTxns] : monthTxns,
+          endDay: day,
+          days: SPARK_DAYS,
+          bump: bumpWallet,
+          sumCash,
+        });
+  const sparkChange = spark.length >= 2 ? spark[spark.length - 1] - spark[0] : 0;
 
   // =========================================================================
   // Overview data
   // =========================================================================
   const dayTxns = monthTxns.filter((t) => t.occurred_on === day);
-  const daySpend = dayTxns
-    .filter((t) => t.type === "expense")
-    .reduce((sum, t) => sum + t.amount, 0);
+  const dayExpenseTxns = dayTxns.filter((t) => t.type === "expense");
+  const daySpend = dayExpenseTxns.reduce((sum, t) => sum + t.amount, 0);
   const dayIncome = dayTxns
     .filter((t) => t.type === "income")
     .reduce((sum, t) => sum + t.amount, 0);
 
-  const monthIncome = monthTxns
-    .filter((t) => t.type === "income")
-    .reduce((sum, t) => sum + t.amount, 0);
   const monthExpense = monthTxns
     .filter((t) => t.type === "expense")
     .reduce((sum, t) => sum + t.amount, 0);
@@ -154,14 +204,17 @@ export default async function DashboardPage({
     .filter((c) => c.period === "daily" && c.kind === "expense" && !c.archived)
     .map((category) => {
       const budget = budgets.get(category.id)?.amount ?? 0;
-      const txns = dayTxns.filter((t) => t.category_id === category.id);
-      const spent = txns.reduce((sum, t) => sum + t.amount, 0);
-      return { category, budget, spent, txns };
+      const spent = dayTxns
+        .filter((t) => t.category_id === category.id)
+        .reduce((sum, t) => sum + t.amount, 0);
+      const pct = budget > 0 ? (spent / budget) * 100 : 0;
+      return { category, budget, spent, pct };
     })
-    .filter((row) => row.budget > 0 || row.spent > 0);
+    .filter((row) => row.budget > 0 || row.spent > 0)
+    .sort((a, b) => b.pct - a.pct);
 
   // --- Budget vs actual, monthly equivalents --------------------------------
-  const budgetCards = (["expense", "income", "saving"] as const).map((kind) => {
+  const budgetCards: BudgetCardData[] = (["expense", "income", "saving"] as const).map((kind) => {
     const rows = categories
       .filter((c) => c.kind === kind && !c.archived)
       // Installment categories are fixed and non-actionable — they live on their own tab.
@@ -195,6 +248,24 @@ export default async function DashboardPage({
       actualTotal: rows.reduce((sum, r) => sum + r.actual, 0),
     };
   });
+  const expenseCard = budgetCards[0];
+  // Income and saving targets no longer render on Home: income belongs to /more/budgets,
+  // saving to the Saving tab below.
+  const savingCard = budgetCards[2];
+
+  // --- Month: left to spend ---------------------------------------------------
+  // Total expense limits minus spent (the same totals as the Expense limits rows).
+  const limitsTotal = expenseCard.budgetTotal;
+  const limitsSpent = expenseCard.actualTotal;
+  const leftToSpend = limitsTotal - limitsSpent;
+  const monthYear = parseInt(monthKey.slice(0, 4), 10);
+  const monthNum = parseInt(monthKey.slice(5, 7), 10);
+  const daysInMonth = new Date(Date.UTC(monthYear, monthNum, 0)).getUTCDate();
+  const isCurrentMonth = monthKey === monthKeyOf(today);
+  const dayOfMonth = parseInt(today.slice(8, 10), 10);
+  const daysLeft = daysInMonth - dayOfMonth + 1; // today included
+  const perDayLeft = leftToSpend > 0 && daysLeft > 0 ? leftToSpend / daysLeft : null;
+  const spentPctOfLimits = limitsTotal > 0 ? (limitsSpent / limitsTotal) * 100 : 0;
 
   // --- Where it went --------------------------------------------------------
   const expenseTxns = monthTxns.filter((t) => t.type === "expense");
@@ -218,7 +289,7 @@ export default async function DashboardPage({
   }
 
   const allSlices = [...byCategory.values()].sort((a, b) => b.total - a.total);
-  // Top 8 plus a single "Other" — nine legible slices beats twenty slivers.
+  // Top 8 plus a single "Other" in the data (the "All" list); Home draws 3 + Other.
   const slices: BreakdownSlice[] = allSlices.slice(0, 8);
   const rest = allSlices.slice(8);
   if (rest.length > 0) {
@@ -245,288 +316,404 @@ export default async function DashboardPage({
         for (const txn of after) {
           unitsThen += txn.direction === "buy" ? -txn.units : txn.units;
         }
-        const dayMoves = txns.filter((t) => t.occurred_on === day);
-        const unitChange = dayMoves.reduce(
-          (sum, t) => sum + (t.direction === "buy" ? t.units : -t.units),
-          0
-        );
         const rate = await getForexRate(account.currency);
-        return { account, units: unitsThen, unitChange, rate };
+        return { account, units: unitsThen, rate };
       })
   );
+  const forexTotal = forexRows.reduce((sum, r) => sum + Math.round(r.units * r.rate), 0);
+
+  // Credit cards: owed is the negative of the balance; a positive balance is credit.
+  const cardsOwed = -cardWallets.reduce((sum, w) => sum + (balances.get(w.id) ?? 0), 0);
+
+  // --- Needs attention --------------------------------------------------------
+  const isNewUser = wallets.length === 0;
+  const attention: AttentionRow[] = [];
+  if (missing.length > 0) {
+    attention.push({
+      key: "setup",
+      href: "/more/settings",
+      tone: "warning",
+      title: "Finish setting up Atlas",
+      sub: (
+        <>
+          {missing.length} automated transaction{" "}
+          {missing.length === 1 ? "category needs" : "categories need"} mapping
+        </>
+      ),
+    });
+  }
+  for (const row of expenseCard.rows.filter((r) => r.pct > 100)) {
+    attention.push({
+      key: `over-${row.category.id}`,
+      href: `/history?m=${monthKey}&category=${row.category.id}`,
+      tone: "over",
+      title: `${row.category.name} is over limit`,
+      sub: (
+        <>
+          <span className="tabular-nums">{formatRupiahShort(row.actual)}</span> of{" "}
+          <span className="tabular-nums">{formatRupiahShort(row.budget)}</span> ·{" "}
+          {Math.round(row.pct)}%
+        </>
+      ),
+    });
+  }
+  for (const item of dueSoon.filter((i) => i.next_due < today)) {
+    attention.push(dueRow(item, today, "overdue"));
+  }
+  for (const item of dueSoon.filter((i) => i.next_due >= today)) {
+    attention.push(dueRow(item, today, "due"));
+  }
+  const readyCount = dueSoon.filter((i) => i.next_due <= today).length;
+  const attentionShown = attention.slice(0, 4);
+
+  const monthLabel = monthName(monthNum);
 
   return (
-    <div className="space-y-4 privacy-scope">
+    <div className="space-y-3 privacy-scope">
       <RefreshOnFocus />
-
-      {missing.length > 0 && <SetupBanner count={missing.length} />}
 
       <DaySwitcher day={day} />
 
       <StatsTabs
         overview={
-          <div className="space-y-5">
+          <div className="space-y-3">
             {/* --- Net worth hero -------------------------------------- */}
-            <section className="rounded-[var(--radius-card)] bg-forest-800 p-5 on-forest">
+            <section
+              className="rounded-[var(--radius-card)] bg-forest-800 p-5 on-forest"
+              style={rise(0)}
+            >
               <div className="flex items-start justify-between gap-2">
                 <div className="label" style={{ color: "var(--color-forest-300)" }}>
-                  Networth · end of day
+                  Net worth · end of day
                 </div>
                 <Link
                   href="/charts"
                   aria-label="Open charts"
-                  className="-mt-1 inline-flex h-9 w-9 items-center justify-center rounded-full text-forest-200 no-underline transition-colors hover:bg-forest-700"
+                  className="-mr-2 -mt-2 inline-flex h-11 w-11 items-center justify-center rounded-full text-forest-200 no-underline transition-colors hover:bg-forest-700"
                 >
-                  <LineChart size={18} />
+                  <LineChart size={20} />
                 </Link>
               </div>
 
-              <div className="font-display text-[36px] font-extrabold leading-none tracking-[-0.03em] text-white tabular-nums">
+              <div className="-mt-1 font-display text-[38px] font-extrabold leading-none tracking-[-0.03em] text-white tabular-nums">
                 {formatRupiah(netWorth)}
               </div>
-              <div
-                className="mt-1.5 text-[13px] font-semibold tabular-nums"
-                style={{
-                  color:
-                    dayDelta >= 0
-                      ? "var(--color-lime-500)"
-                      : "var(--color-negative-500)",
-                }}
-              >
-                {dayDelta >= 0 ? "▲" : "▼"} {formatRupiah(Math.abs(dayDelta))} today
-              </div>
 
-              {wallets.length === 0 ? (
-                <Link
-                  href="/balances"
-                  className="mt-4 inline-block text-[13px] font-semibold text-lime-500"
-                >
-                  Set your starting balances →
-                </Link>
-              ) : (
-                <div className="mt-5 grid grid-cols-2 gap-2">
-                  {cashWallets.map((wallet) => (
-                    <div
-                      key={wallet.id}
-                      className="rounded-[14px] p-3"
-                      style={{ background: "rgb(255 255 255 / 0.08)" }}
-                    >
-                      <div
-                        className="truncate text-[12px] font-semibold"
-                        style={{ color: "var(--color-forest-200)" }}
-                      >
-                        {wallet.name}
-                      </div>
-                      <div className="font-display text-[16px] font-bold text-white tabular-nums">
-                        {formatRupiah(balances.get(wallet.id) ?? 0)}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {cardWallets.length > 0 && (
-                <div className="mt-4">
-                  <Link
-                    href="/more/cards"
-                    className="mb-2 flex items-center justify-between gap-2 no-underline"
-                  >
-                    <span className="label" style={{ color: "var(--color-forest-300)" }}>
-                      Credit cards · owed
-                    </span>
-                    <ChevronRight size={16} className="text-forest-300" />
-                  </Link>
-                  <div className="grid grid-cols-2 gap-2">
-                    {cardWallets.map((wallet) => {
-                      // Owed is the negative of the balance; a positive balance is credit.
-                      const balance = balances.get(wallet.id) ?? 0;
-                      return (
-                        <Link
-                          key={wallet.id}
-                          href="/more/cards"
-                          className="rounded-[14px] border border-dashed p-3 no-underline"
-                          style={{ borderColor: "rgb(255 255 255 / 0.18)" }}
-                        >
-                          <div
-                            className="flex items-center gap-1.5 truncate text-[12px] font-semibold"
-                            style={{ color: "var(--color-forest-200)" }}
-                          >
-                            <CreditCard size={13} className="shrink-0" />
-                            <span className="truncate">{wallet.name}</span>
-                          </div>
-                          <div className="font-display text-[16px] font-bold text-white tabular-nums">
-                            {formatRupiah(Math.abs(balance))}
-                          </div>
-                          <div className="text-[11px]" style={{ color: "var(--color-forest-300)" }}>
-                            {balance > 0 ? "in credit" : balance < 0 ? "owed" : "nothing owed"}
-                          </div>
-                        </Link>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {forexRows.length > 0 && (
-                <div
-                  className="mt-4 rounded-[14px] p-3"
-                  style={{ background: "rgb(255 255 255 / 0.08)" }}
-                >
-                  <div className="label" style={{ color: "var(--color-forest-300)" }}>
-                    Forex · in IDR
-                  </div>
-                  {forexRows.map((row) => (
-                    <div key={row.account.id} className="mt-1.5">
-                      <div className="flex items-baseline justify-between gap-2">
-                        <span className="text-[13px] text-white">
-                          {row.units.toLocaleString()} {row.account.currency}
-                          {row.unitChange !== 0 && (
-                            <span
-                              className="ml-1.5"
-                              style={{ color: "var(--color-lime-500)" }}
-                            >
-                              {row.unitChange > 0 ? "+" : ""}
-                              {row.unitChange.toLocaleString()}
-                            </span>
-                          )}
-                        </span>
-                        <span className="font-display text-[15px] font-bold text-white tabular-nums">
-                          {formatRupiah(Math.round(row.units * row.rate))}
-                        </span>
-                      </div>
-                      <div
-                        className="text-[11px]"
-                        style={{ color: "var(--color-forest-300)" }}
-                      >
-                        1 {row.account.currency} ≈ {formatRupiah(Math.round(row.rate))}
-                      </div>
-                    </div>
-                  ))}
-                  <p
-                    className="mt-2 text-[11px]"
-                    style={{ color: "var(--color-forest-300)" }}
-                  >
-                    Held separately — not part of the net worth above.
+              {isNewUser ? (
+                <>
+                  <p className="mt-2 text-[13px]" style={{ color: "var(--color-forest-200)" }}>
+                    Add your wallets to see your net worth.
                   </p>
-                </div>
+                  <Link
+                    href="/balances"
+                    className="btn btn-accent mt-4 inline-flex no-underline"
+                  >
+                    Set starting balances
+                  </Link>
+                </>
+              ) : (
+                <>
+                  <div className="mt-2 flex items-center gap-2">
+                    {/* Colour by class, not inline style: privacy mode turns the text
+                        transparent and an inline colour would override it. */}
+                    <span
+                      className={`text-[13px] font-semibold tabular-nums ${
+                        dayDelta >= 0 ? "text-lime-500" : "text-negative-500"
+                      }`}
+                    >
+                      {dayDelta >= 0 ? "▲" : "▼"} {formatRupiah(Math.abs(dayDelta))} today
+                    </span>
+                    {dayPct != null && (
+                      <span
+                        className="rounded-full px-2 py-0.5 text-[12px] font-bold"
+                        style={{
+                          background: "rgb(211 250 83 / 0.14)",
+                          color:
+                            dayDelta >= 0
+                              ? "var(--color-lime-500)"
+                              : "var(--color-negative-500)",
+                        }}
+                      >
+                        {dayPct >= 0 ? "+" : "-"}
+                        {Math.abs(dayPct).toFixed(1)}%
+                      </span>
+                    )}
+                  </div>
+
+                  <Sparkline
+                    points={spark}
+                    label={`Net worth ${sparkChange >= 0 ? "up" : "down"} ${formatRupiah(
+                      Math.abs(sparkChange)
+                    )} over ${SPARK_DAYS} days`}
+                  />
+
+                  <div className="-mx-1 mt-4 flex snap-x snap-mandatory gap-2 overflow-x-auto px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                    {cashWallets.map((wallet) => (
+                      <div
+                        key={wallet.id}
+                        className="min-w-[118px] shrink-0 snap-start rounded-[14px] px-3 py-2.5"
+                        style={{ background: "rgb(255 255 255 / 0.08)" }}
+                      >
+                        <div
+                          className="truncate text-[12px] font-semibold"
+                          style={{ color: "var(--color-forest-200)" }}
+                        >
+                          {wallet.name}
+                        </div>
+                        <div className="font-display text-[15px] font-bold text-white tabular-nums">
+                          {formatRupiahShort(balances.get(wallet.id) ?? 0)}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {(cardWallets.length > 0 || forexRows.length > 0) && (
+                    <div
+                      className="mt-4 border-t"
+                      style={{ borderColor: "rgb(255 255 255 / 0.14)" }}
+                    >
+                      {cardWallets.length > 0 && (
+                        <Link
+                          href="/more/cards"
+                          className="flex min-h-11 items-center gap-2 text-[13px] no-underline"
+                        >
+                          <CreditCard
+                            size={14}
+                            className="shrink-0"
+                            style={{ color: "var(--color-forest-100)" }}
+                          />
+                          <span className="flex-1" style={{ color: "var(--color-forest-100)" }}>
+                            {cardsOwed < 0 ? "Credit cards in credit" : "Credit cards owed"}
+                          </span>
+                          <span className="font-bold text-white tabular-nums">
+                            {formatRupiah(Math.abs(cardsOwed))}
+                          </span>
+                          <ChevronRight size={16} style={{ color: "var(--color-forest-300)" }} />
+                        </Link>
+                      )}
+                      {forexRows.length > 0 && (
+                        <Link
+                          href="/forex"
+                          className={`flex min-h-11 items-center gap-2 text-[13px] no-underline ${
+                            cardWallets.length > 0 ? "border-t border-dashed" : ""
+                          }`}
+                          style={{ borderColor: "rgb(255 255 255 / 0.14)" }}
+                        >
+                          <span className="flex-1" style={{ color: "var(--color-forest-100)" }}>
+                            Forex{" "}
+                            <span className="text-[12px]" style={{ color: "var(--color-forest-300)" }}>
+                              held separately, not part of net worth
+                            </span>
+                          </span>
+                          <span className="font-bold text-white tabular-nums">
+                            {formatRupiah(forexTotal)}
+                          </span>
+                          <ChevronRight size={16} style={{ color: "var(--color-forest-300)" }} />
+                        </Link>
+                      )}
+                    </div>
+                  )}
+                </>
               )}
             </section>
 
-            {dueSoon.length > 0 && <DueSoon items={dueSoon} today={today} />}
+            {/* --- Needs attention / Get set up ------------------------- */}
+            {isNewUser ? (
+              <section className={`${CARD} px-4 py-3.5`} style={rise(1)}>
+                <h2 className="label">Get set up · 1 of 3</h2>
+                <ol className="mt-2">
+                  <SetupStep n={1} done title="Create an account" sub="Done" />
+                  <SetupStep
+                    n={2}
+                    title="Add your wallets"
+                    sub="Cash, bank, e-wallet"
+                    href="/balances"
+                  />
+                  <SetupStep
+                    n={3}
+                    title="Log your first transaction"
+                    sub="Takes about 10 seconds"
+                    action
+                  />
+                </ol>
+              </section>
+            ) : (
+              attention.length > 0 && (
+                <section className={`${CARD} overflow-hidden`} style={rise(1)}>
+                  <div className="flex items-center justify-between px-4 pb-1.5 pt-3.5">
+                    <h2 className="label">Needs attention</h2>
+                    <span className="rounded-full bg-warning-100 px-2 py-0.5 text-[12px] font-bold text-warning-600">
+                      {attention.length}
+                    </span>
+                  </div>
+                  <ul>
+                    {attentionShown.map((row) => (
+                      <AttentionItem key={row.key} row={row} />
+                    ))}
+                  </ul>
+                  {attention.length > attentionShown.length && (
+                    <Link
+                      href="/more/recurring"
+                      className="flex min-h-11 items-center justify-between border-t border-[var(--border-subtle)] px-4 text-[13px] font-semibold text-forest-800 no-underline"
+                    >
+                      See all {attention.length}
+                      <ChevronRight size={16} className="text-ink-300" />
+                    </Link>
+                  )}
+                  {readyCount > 0 && (
+                    <div className="px-4 pb-4 pt-2">
+                      <ReviewDueButton count={readyCount} />
+                    </div>
+                  )}
+                </section>
+              )
+            )}
 
-            {/* --- Spent this day -------------------------------------- */}
-            <details className="overflow-hidden rounded-[var(--radius-card)] bg-white shadow-[var(--shadow-xs)]">
-              <summary className="flex items-center gap-3 px-4 py-3.5">
-                <span className="flex-1">
-                  <span className="label block">Spent this day</span>
-                  <span className="font-display text-[20px] font-bold text-ink-900 tabular-nums">
-                    {formatRupiah(daySpend)}
-                  </span>
+            {/* --- Spent today ----------------------------------------- */}
+            {!isNewUser && (
+              <section className={`${CARD} p-4`} style={rise(2)}>
+                <div className="flex items-baseline justify-between gap-2">
+                  <div>
+                    <h2 className="label">{day === today ? "Spent today" : "Spent this day"}</h2>
+                    <div className="font-display text-[26px] font-extrabold leading-tight text-ink-900 tabular-nums">
+                      {formatRupiah(daySpend)}
+                    </div>
+                  </div>
                   {dayIncome > 0 && (
-                    <span className="ml-2 text-[13px] font-semibold text-positive-600 tabular-nums">
+                    <span className="text-[13px] font-semibold text-positive-600 tabular-nums">
                       +{formatRupiah(dayIncome)} in
                     </span>
                   )}
-                </span>
-                <span className="chevron text-ink-300">
-                  <ChevronRight size={18} />
-                </span>
-              </summary>
-              <TxnList
-                txns={dayTxns.filter((t) => t.type === "expense")}
-                catById={catById}
-                empty="Nothing spent on this day."
-              />
-            </details>
+                </div>
 
-            {/* --- Daily budgets --------------------------------------- */}
-            {dailyRows.length > 0 && (
-              <section>
-                <h2 className="label mb-4">Daily budgets · today</h2>
-                <div className="space-y-2">
-                  {dailyRows.map((row) => {
-                    const pct = row.budget > 0 ? (row.spent / row.budget) * 100 : 0;
-                    return (
-                      <details
-                        key={row.category.id}
-                        className="overflow-hidden rounded-[var(--radius-card)] bg-white shadow-[var(--shadow-xs)]"
-                      >
-                        <summary className="flex items-center gap-3 px-4 py-3">
-                          <ProgressRing pct={pct} />
-                          <span className="min-w-0 flex-1">
-                            <span className="block truncate text-[15px] font-semibold text-ink-900">
-                              {row.category.name}
-                            </span>
-                            <span className="block text-[13px] text-ink-500 tabular-nums">
-                              {row.budget > 0
-                                ? remainingLabel(row.spent, row.budget)
-                                : `${formatRupiah(row.spent)} spent`}
-                            </span>
-                          </span>
+                {dailyRows.length > 0 && (
+                  <>
+                    <RingGrid rows={dailyRows.slice(0, 3)} />
+                    {dailyRows.length > 3 && (
+                      <details className="mt-2">
+                        <summary className="flex min-h-9 items-center justify-between text-[13px] font-semibold text-forest-800">
+                          Show {dailyRows.length - 3} more
                           <span className="chevron text-ink-300">
-                            <ChevronRight size={18} />
+                            <ChevronRight size={16} />
                           </span>
                         </summary>
-                        <TxnList
-                          txns={row.txns}
-                          catById={catById}
-                          empty="Nothing here today."
-                        />
+                        <RingGrid rows={dailyRows.slice(3)} />
                       </details>
-                    );
-                  })}
-                </div>
+                    )}
+                  </>
+                )}
+
+                <Link
+                  href={`/history?d=${day}`}
+                  className="mt-3 flex min-h-11 items-center justify-between border-t border-[var(--border-subtle)] text-[13px] font-semibold text-forest-800 no-underline"
+                >
+                  {dayExpenseTxns.length > 0
+                    ? `See ${dayExpenseTxns.length} transaction${dayExpenseTxns.length === 1 ? "" : "s"} ${day === today ? "today" : "this day"}`
+                    : "Nothing spent on this day"}
+                  <ChevronRight size={16} className="text-ink-300" />
+                </Link>
               </section>
             )}
 
-            {/* --- Income & expense ------------------------------------ */}
-            <section>
-              <h2 className="label mb-4">
-                Income &amp; expense · {monthName(parseInt(monthKey.slice(5, 7), 10))}
-              </h2>
-              <div className="grid grid-cols-3 gap-2">
-                {[
-                  { label: "Income", value: monthIncome, tone: "text-positive-600" },
-                  { label: "Expense", value: monthExpense, tone: "text-negative-600" },
-                  {
-                    label: "Net",
-                    value: monthIncome - monthExpense,
-                    tone:
-                      monthIncome - monthExpense >= 0
-                        ? "text-forest-800"
-                        : "text-negative-600",
-                  },
-                ].map((card) => (
-                  <div
-                    key={card.label}
-                    className="rounded-[var(--radius-card)] bg-white p-3 shadow-[var(--shadow-xs)]"
-                  >
-                    <div className="label">{card.label}</div>
-                    <div
-                      className={`mt-0.5 font-display text-[15px] font-bold tabular-nums ${card.tone}`}
-                    >
-                      {formatRupiah(card.value)}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </section>
+            {/* --- Month: left to spend -------------------------------- */}
+            {isNewUser ? (
+              <section className={`${CARD} px-5 py-8 text-center`} style={rise(3)}>
+                <LineChart size={28} className="mx-auto text-forest-300" />
+                <h2 className="mt-2 font-display text-[18px] font-extrabold text-ink-900">
+                  Your month will show up here
+                </h2>
+                <p className="mt-1 text-[13px] text-ink-500">
+                  Spending, budgets and a breakdown appear after your first transactions.
+                </p>
+                <Link
+                  href="/more/budgets"
+                  className="mt-3 inline-block text-[13px] font-semibold text-forest-800"
+                >
+                  Set budgets →
+                </Link>
+              </section>
+            ) : limitsTotal <= 0 ? (
+              <section className={`${CARD} p-4`} style={rise(3)}>
+                <h2 className="label">{monthLabel} · left to spend</h2>
+                <p className="mt-1 text-[13px] text-ink-500">
+                  No expense limits yet.{" "}
+                  <Link href="/more/budgets" className="font-semibold text-forest-800">
+                    Set expense limits
+                  </Link>
+                </p>
+              </section>
+            ) : (
+              <section className={`${CARD} p-4`} style={rise(3)}>
+                <div className="flex items-start justify-between gap-2">
+                  <h2 className="label">
+                    {monthLabel} · {leftToSpend < 0 ? "over limits" : "left to spend"}
+                  </h2>
+                  {isCurrentMonth && (
+                    <span className="shrink-0 rounded-full bg-positive-100 px-2 py-0.5 text-[11px] font-bold text-positive-600">
+                      Day {dayOfMonth} of {daysInMonth}
+                    </span>
+                  )}
+                </div>
+                <div
+                  className={`font-display text-[26px] font-extrabold leading-tight tabular-nums ${
+                    leftToSpend < 0 ? "text-negative-600" : "text-ink-900"
+                  }`}
+                >
+                  {formatRupiah(leftToSpend)}
+                </div>
 
-            {/* --- Budget vs actual ------------------------------------ */}
-            <section className="space-y-3">
-              <h2 className="label mb-4">Budget vs actual</h2>
-              {budgetCards.map((card) => (
-                <BudgetCard key={card.kind} card={card} monthKey={monthKey} />
-              ))}
-            </section>
+                <div
+                  className="mt-3 h-2.5 overflow-hidden rounded-full bg-cream-200"
+                  role="img"
+                  aria-label={`${Math.round(spentPctOfLimits)}% of limits spent`}
+                >
+                  <div
+                    className="h-full rounded-full"
+                    style={{
+                      width: `${Math.min(100, spentPctOfLimits)}%`,
+                      background:
+                        spentPctOfLimits > 100
+                          ? "var(--color-negative-500)"
+                          : "var(--color-forest-800)",
+                      transition: "width 340ms var(--ease-standard)",
+                    }}
+                  />
+                </div>
+
+                <dl
+                  className={`mt-3 grid gap-2 ${isCurrentMonth ? "grid-cols-3" : "grid-cols-2"}`}
+                >
+                  <Legend label="Limits" value={formatRupiahShort(limitsTotal)} />
+                  <Legend
+                    label="Spent"
+                    value={formatRupiahShort(limitsSpent)}
+                    tone="text-negative-600"
+                  />
+                  {isCurrentMonth && (
+                    <Legend
+                      label="Per day left"
+                      value={perDayLeft != null ? formatRupiahShort(perDayLeft) : "–"}
+                    />
+                  )}
+                </dl>
+              </section>
+            )}
+
+            {/* --- Expense limits (needs-attention rows only) ----------- */}
+            {!isNewUser && limitsTotal > 0 && (
+              <div style={rise(4)}>
+                <BudgetCard card={expenseCard} monthKey={monthKey} />
+              </div>
+            )}
 
             {/* --- Where it went --------------------------------------- */}
-            <section>
-              <h2 className="label mb-4">
-                Where it went · {monthName(parseInt(monthKey.slice(5, 7), 10))}
-              </h2>
-              <SpendBreakdown slices={slices} total={monthExpense} />
-            </section>
+            {!isNewUser && (
+              <WhereItWent
+                slices={slices}
+                total={monthExpense}
+                title={`Where it went · ${monthLabel}`}
+              />
+            )}
           </div>
         }
         installments={
@@ -545,6 +732,7 @@ export default async function DashboardPage({
             avgBuy={avgBuy}
             monthTxns={monthTxns}
             catById={catById}
+            savingCard={savingCard}
           />
         }
       />
@@ -556,281 +744,169 @@ export default async function DashboardPage({
 // Pieces
 // ===========================================================================
 
-function SetupBanner({ count }: { count: number }) {
-  return (
-    <Link
-      href="/more/settings"
-      className="block rounded-[var(--radius-card)] border-l-4 border-warning-500 bg-warning-100 p-4 no-underline"
-    >
-      <div className="text-[15px] font-semibold text-ink-900">
-        Finish setting up Atlas
-      </div>
-      <p className="mt-1 text-[13px] text-ink-700">
-        {count} automated transaction {count === 1 ? "category" : "categories"} still
-        need mapping. Until then, stock and crypto trades, dividends, coupons,
-        loan collections and forex conversions will refuse rather than guess.
-      </p>
-      <span className="mt-2 inline-block text-[13px] font-semibold text-forest-800">
-        Open Settings →
-      </span>
-    </Link>
-  );
+type AttentionTone = "warning" | "over" | "overdue" | "due";
+
+interface AttentionRow {
+  key: string;
+  href: string;
+  tone: AttentionTone;
+  title: string;
+  sub: React.ReactNode;
+  amount?: string;
+  amountClass?: string;
 }
 
-/** Recurring entries due within seven days, overdue ones first. */
-function DueSoon({ items, today }: { items: RecurringItem[]; today: string }) {
-  const ready = items.filter((i) => i.next_due <= today).length;
+const TILE: Record<AttentionTone, string> = {
+  warning: "bg-warning-100 text-warning-600",
+  over: "bg-negative-100 text-negative-600",
+  overdue: "bg-warning-100 text-warning-600",
+  due: "bg-lime-200 text-forest-800",
+};
+
+function dueRow(item: RecurringItem, today: string, tone: "overdue" | "due"): AttentionRow {
+  const isIncome = item.category.kind === "income";
+  const dayDiff = Math.round(
+    (Date.parse(item.next_due) - Date.parse(today)) / 86_400_000
+  );
+  return {
+    key: `due-${item.id}`,
+    href: "/more/recurring",
+    tone,
+    title: item.description || item.category.name,
+    sub:
+      tone === "overdue" ? (
+        <span className="text-negative-600">
+          Overdue since {formatDateShort(item.next_due)}
+        </span>
+      ) : item.next_due === today ? (
+        "Due today"
+      ) : (
+        `Due ${formatDateShort(item.next_due)} · in ${dayDiff} day${dayDiff === 1 ? "" : "s"}`
+      ),
+    amount: `${isIncome ? "+" : ""}${formatRupiah(item.amount)}`,
+    amountClass: isIncome ? "text-positive-600" : "text-ink-900",
+  };
+}
+
+function AttentionItem({ row }: { row: AttentionRow }) {
+  const Icon = row.tone === "due" || row.tone === "overdue" ? Calendar : AlertCircle;
   return (
-    <section className="rounded-[var(--radius-card)] bg-white p-4 shadow-[var(--shadow-xs)]">
-      <div className="flex items-baseline justify-between gap-2">
-        <h2 className="label">Due this week</h2>
-        <Link
-          href="/more/recurring"
-          className="text-[13px] font-semibold text-forest-800 no-underline"
+    <li className="border-t border-[var(--border-subtle)]">
+      <Link href={row.href} className="flex items-center gap-3 px-4 py-[11px] no-underline">
+        <span
+          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] ${TILE[row.tone]}`}
         >
-          Manage
+          <Icon size={16} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[14px] font-semibold text-ink-900">
+            {row.title}
+          </span>
+          <span className="block text-[12px] text-ink-500">{row.sub}</span>
+        </span>
+        {row.amount ? (
+          <span
+            className={`shrink-0 text-[14px] font-bold tabular-nums ${row.amountClass ?? "text-ink-900"}`}
+          >
+            {row.amount}
+          </span>
+        ) : (
+          <ChevronRight size={16} className="shrink-0 text-ink-300" />
+        )}
+      </Link>
+    </li>
+  );
+}
+
+function SetupStep({
+  n,
+  title,
+  sub,
+  done,
+  href,
+  action,
+}: {
+  n: number;
+  title: string;
+  sub: string;
+  done?: boolean;
+  href?: string;
+  action?: boolean;
+}) {
+  const inner = (
+    <>
+      <span
+        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[13px] font-bold ${
+          done ? "bg-forest-800 text-white" : "bg-cream-200 text-ink-700"
+        }`}
+      >
+        {done ? <Check size={14} /> : n}
+      </span>
+      <span className="min-w-0 flex-1 text-left">
+        <span className="block text-[14px] font-semibold text-ink-900">{title}</span>
+        <span className="block text-[12px] text-ink-500">{sub}</span>
+      </span>
+      {!done && <ChevronRight size={16} className="shrink-0 text-ink-300" />}
+    </>
+  );
+  const cls =
+    "flex min-h-14 w-full items-center gap-3 border-t border-[var(--border-subtle)] py-2 no-underline first:border-t-0";
+  return (
+    <li>
+      {href ? (
+        <Link href={href} className={cls}>
+          {inner}
         </Link>
-      </div>
-      <ul className="mt-1">
-        {items.map((item) => (
-          <li key={item.id} className="flex items-center justify-between gap-3 py-2">
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-[14px] font-medium text-ink-900">
-                {item.description || item.category.name}
-              </span>
-              <span
-                className={`block text-[13px] ${
-                  item.next_due < today
-                    ? "font-semibold text-negative-600"
-                    : "text-ink-500"
-                }`}
-              >
-                {item.next_due < today
-                  ? `Overdue since ${formatDateShort(item.next_due)}`
-                  : item.next_due === today
-                    ? "Today"
-                    : formatDateShort(item.next_due)}
-              </span>
-            </span>
-            <span className="shrink-0 text-[14px] font-semibold text-ink-900 tabular-nums">
-              {item.category.kind === "income" && "+"}
-              {formatRupiah(item.amount)}
-            </span>
-          </li>
-        ))}
-      </ul>
-      {ready > 0 && (
-        <div className="mt-2">
-          <ReviewDueButton count={ready} />
-        </div>
+      ) : action ? (
+        <OpenAddButton className={cls}>{inner}</OpenAddButton>
+      ) : (
+        <div className={cls}>{inner}</div>
       )}
-    </section>
+    </li>
   );
 }
 
-function TxnList({
-  txns,
-  catById,
-  empty,
+function RingGrid({
+  rows,
 }: {
-  txns: Transaction[];
-  catById: Map<number, Category>;
-  empty: string;
+  rows: { category: Category; budget: number; spent: number; pct: number }[];
 }) {
-  if (txns.length === 0) {
-    return (
-      <p className="border-t border-[var(--border-subtle)] px-4 py-4 text-[13px] text-ink-500">
-        {empty}
-      </p>
-    );
-  }
-
   return (
-    <ul className="border-t border-[var(--border-subtle)]">
-      {[...txns]
-        .sort((a, b) => b.amount - a.amount)
-        .map((txn) => (
-          <li key={txn.id}>
-            <Link
-              href={`/history/${txn.id}`}
-              className="flex items-baseline justify-between gap-3 px-4 py-2.5 no-underline"
-            >
-              <span className="min-w-0 flex-1 truncate text-[14px] text-ink-700">
-                {txn.description ||
-                  (txn.category_id != null
-                    ? catById.get(txn.category_id)?.name
-                    : null) ||
-                  "—"}
-              </span>
-              <span className="shrink-0 text-[14px] font-semibold text-ink-900 tabular-nums">
-                {formatRupiah(txn.amount)}
-              </span>
-            </Link>
-          </li>
-        ))}
-    </ul>
-  );
-}
-
-interface BudgetCardData {
-  kind: "expense" | "income" | "saving";
-  label: string;
-  rows: {
-    category: Category;
-    budget: number;
-    actual: number;
-    pct: number;
-    auto: boolean;
-  }[];
-  budgetTotal: number;
-  actualTotal: number;
-}
-
-function BudgetCard({
-  card,
-  monthKey,
-}: {
-  card: BudgetCardData;
-  monthKey: string;
-}) {
-  if (card.rows.length === 0) {
-    return (
-      <div className="rounded-[var(--radius-card)] bg-white p-4 shadow-[var(--shadow-xs)]">
-        <div className="label">{card.label}</div>
-        <p className="mt-1 text-[13px] text-ink-500">
-          Nothing set.{" "}
-          <Link href="/more/budgets" className="font-semibold text-forest-800">
-            Add one
-          </Link>
-          .
-        </p>
-      </div>
-    );
-  }
-
-  const isLimit = card.kind === "expense";
-
-  const over = card.rows.filter((r) => r.pct > 100).length;
-  const near = card.rows.filter((r) => r.pct >= 80 && r.pct <= 100).length;
-  const onTrack = card.rows.length - over - near;
-  const met = card.rows.filter((r) => r.pct >= 100).length;
-
-  // Expense rows below 80% collapse — the ones that need attention stay visible.
-  const shown = isLimit ? card.rows.filter((r) => r.pct >= 80) : card.rows;
-  const hidden = isLimit ? card.rows.filter((r) => r.pct < 80) : [];
-
-  const totalPct =
-    card.budgetTotal > 0 ? (card.actualTotal / card.budgetTotal) * 100 : 0;
-
-  return (
-    <div className="rounded-[var(--radius-card)] bg-white p-4 shadow-[var(--shadow-xs)]">
-      <div className="flex items-baseline justify-between gap-2">
-        <span className="label">{card.label}</span>
-        <span className="text-[12px] font-semibold text-ink-500">
-          {isLimit
-            ? `${over} over / ${near} near / ${onTrack} on track`
-            : `${met} of ${card.rows.length} met`}
-        </span>
-      </div>
-
-      <div className="mt-2 flex items-baseline justify-between gap-2">
-        <span className="font-display text-[20px] font-bold text-ink-900 tabular-nums">
-          {formatRupiah(card.actualTotal)}
-        </span>
-        <span className="text-[13px] text-ink-500 tabular-nums">
-          of {formatRupiah(card.budgetTotal)}
-        </span>
-      </div>
-
-      <div className="mt-2 h-2 overflow-hidden rounded-full bg-cream-200">
+    <div className="mt-3 grid grid-cols-3 gap-2">
+      {rows.map((row) => (
         <div
-          className="h-full rounded-full"
-          style={{
-            width: `${Math.min(100, totalPct)}%`,
-            background: isLimit ? usageColor(totalPct) : "var(--color-forest-800)",
-          }}
-        />
-      </div>
-
-      <div className="mt-3 space-y-1">
-        {shown.map((row) => (
-          <BudgetLine
-            key={row.category.id}
-            row={row}
-            isLimit={isLimit}
-            monthKey={monthKey}
-          />
-        ))}
-      </div>
-
-      {hidden.length > 0 && (
-        <details className="mt-2">
-          <summary className="text-[13px] font-semibold text-forest-800">
-            Show all ({hidden.length} on track)
-          </summary>
-          <div className="mt-1 space-y-1">
-            {hidden.map((row) => (
-              <BudgetLine
-                key={row.category.id}
-                row={row}
-                isLimit={isLimit}
-                monthKey={monthKey}
-              />
-            ))}
-          </div>
-        </details>
-      )}
+          key={row.category.id}
+          className="flex flex-col items-center rounded-[16px] bg-cream-100 px-1.5 pb-2.5 pt-3 text-center"
+        >
+          <ProgressRing pct={row.pct} size={52} stroke={6} percentSign />
+          <span className="mt-1.5 block w-full truncate text-[12px] font-semibold text-ink-900">
+            {row.category.name}
+          </span>
+          <span className="block w-full truncate text-[11px] text-ink-500 tabular-nums">
+            {row.budget > 0
+              ? remainingLabel(row.spent, row.budget)
+              : `${formatRupiah(row.spent)} spent`}
+          </span>
+        </div>
+      ))}
     </div>
   );
 }
 
-function BudgetLine({
-  row,
-  isLimit,
-  monthKey,
+function Legend({
+  label,
+  value,
+  tone = "text-ink-900",
 }: {
-  row: BudgetCardData["rows"][number];
-  isLimit: boolean;
-  monthKey: string;
+  label: string;
+  value: string;
+  tone?: string;
 }) {
-  // A direct link into History filtered to this category, rather than an in-place
-  // details/TxnList — drops a whole layer of nesting on the screen you open first
-  // (atlas-ux-review.md #3) and lands somewhere that can actually search, sort and edit
-  // the entries instead of a read-only sliver of them.
   return (
-    <Link
-      href={`/history?m=${monthKey}&category=${row.category.id}`}
-      className="flex items-center gap-2 py-1.5 no-underline"
-    >
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-[14px] font-medium text-ink-900">
-          {row.category.name}
-          {row.auto && <span className="badge ml-1.5">auto</span>}
-        </span>
-        <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-cream-200">
-          <span
-            className="block h-full rounded-full"
-            style={{
-              width: `${Math.min(100, row.pct)}%`,
-              background: isLimit
-                ? usageColor(row.pct)
-                : "var(--color-forest-800)",
-            }}
-          />
-        </span>
-      </span>
-      <span className="shrink-0 text-right">
-        <span className="block text-[13px] font-semibold text-ink-900 tabular-nums">
-          {Math.round(row.pct)}%
-        </span>
-        <span className="block text-[11px] text-ink-500 tabular-nums">
-          {isLimit
-            ? remainingLabel(row.actual, row.budget)
-            : formatRupiah(row.budget)}
-        </span>
-      </span>
-      <ChevronRight size={16} className="shrink-0 text-ink-300" />
-    </Link>
+    <div>
+      <dt className="text-[11px] text-ink-500">{label}</dt>
+      <dd className={`text-[14px] font-bold tabular-nums ${tone}`}>{value}</dd>
+    </div>
   );
 }
 
@@ -944,6 +1020,7 @@ function SavingInvestmentTab({
   avgBuy,
   monthTxns,
   catById,
+  savingCard,
 }: {
   monthKey: string;
   targets: Awaited<ReturnType<typeof getStockTargetsForMonth>>;
@@ -951,6 +1028,7 @@ function SavingInvestmentTab({
   avgBuy: Map<string, number>;
   monthTxns: Transaction[];
   catById: Map<number, Category>;
+  savingCard: BudgetCardData;
 }) {
   const monthEnd = endOfMonth(monthKey);
 
@@ -995,6 +1073,11 @@ function SavingInvestmentTab({
 
   return (
     <div className="space-y-5">
+      {/* Saving targets moved here from Home. */}
+      <section>
+        <BudgetCard card={savingCard} monthKey={monthKey} />
+      </section>
+
       <section>
         <h2 className="label mb-4">Stock buy targets · {formatMonth(monthKey)}</h2>
         {targets.length === 0 ? (

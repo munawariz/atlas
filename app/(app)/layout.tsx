@@ -74,11 +74,11 @@ export default function AppLayout({
             page that opts in. Hoisting the one control here (atlas-ux-review.md #10) means
             all thirteen masked pages get it, not just the five that used to render it inline.
           */}
-          <div className="flex items-center gap-1">
-            <PrivacyToggle className="text-forest-800 hover:bg-forest-50" />
+          <div className="flex items-center gap-2">
+            <PrivacyToggle className="text-forest-800" />
             <Link
               href="/more"
-              className="inline-flex h-9 items-center rounded-full border border-[var(--border-default)] px-4 text-[13px] font-semibold text-forest-800 no-underline transition-colors hover:bg-forest-50"
+              className="inline-flex h-10 items-center rounded-full border border-[var(--border-default)] px-4 text-[13px] font-semibold text-forest-800 no-underline transition-colors hover:bg-forest-50"
             >
               Account
             </Link>
@@ -86,7 +86,7 @@ export default function AppLayout({
         </div>
       </header>
 
-      <main className="flex-1 px-4 pt-4 pb-6">{children}</main>
+      <main className="flex-1 px-4 pt-4 pb-24">{children}</main>
 
       <Suspense fallback={<BottomNav loading />}>
         <NavWithOptions />
