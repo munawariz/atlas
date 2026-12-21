@@ -18,9 +18,15 @@ export default function FormSheet({
   triggerLabel,
   title,
   children,
+  open: controlledOpen,
+  onClose,
 }: {
-  triggerLabel: string;
+  /** The button that opens the sheet. Omit it when the caller controls `open` itself. */
+  triggerLabel?: string;
   title: string;
+  /** Controlled mode: the caller owns open/closed (a tapped row, not a trigger button). */
+  open?: boolean;
+  onClose?: () => void;
   /**
    * A plain node, or a function given a `close` callback. Forms that report their own success
    * (the typed-return add actions on Installments and Lending) take the callback so a saved
@@ -28,7 +34,16 @@ export default function FormSheet({
    */
   children: React.ReactNode | ((close: () => void) => React.ReactNode);
 }) {
-  const [open, setOpen] = useState(false);
+  const [innerOpen, setInnerOpen] = useState(false);
+  const controlled = controlledOpen !== undefined;
+  const open = controlled ? controlledOpen : innerOpen;
+  const setOpen = (next: boolean) => {
+    if (controlled) {
+      if (!next) onClose?.();
+    } else {
+      setInnerOpen(next);
+    }
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -46,13 +61,15 @@ export default function FormSheet({
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="btn btn-outline w-full"
-      >
-        {triggerLabel}
-      </button>
+      {!controlled && (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="btn btn-outline w-full"
+        >
+          {triggerLabel}
+        </button>
+      )}
 
       {open && (
         <div
