@@ -52,7 +52,6 @@ export async function addTransaction(
   revalidatePath("/", "layout");
   revalidatePath("/dashboard");
   revalidatePath("/history");
-  revalidatePath("/savings");
   revalidatePath("/charts");
   revalidatePath("/balances");
 
@@ -157,7 +156,6 @@ export async function addTransactions(
   revalidatePath("/", "layout");
   revalidatePath("/dashboard");
   revalidatePath("/history");
-  revalidatePath("/savings");
   revalidatePath("/charts");
   revalidatePath("/balances");
   return { ok: true };

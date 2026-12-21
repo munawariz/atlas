@@ -24,7 +24,6 @@ export interface ForexState {
 function revalidateForex() {
   revalidatePath("/more/forex");
   revalidatePath("/dashboard");
-  revalidatePath("/savings");
   revalidatePath("/history");
   revalidatePath("/charts");
 }

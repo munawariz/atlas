@@ -23,7 +23,6 @@ export interface BondState {
 function revalidateBonds() {
   revalidatePath("/bonds");
   revalidatePath("/dashboard");
-  revalidatePath("/savings");
   revalidatePath("/history");
   revalidatePath("/charts");
 }

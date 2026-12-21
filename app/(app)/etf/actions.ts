@@ -33,7 +33,6 @@ export interface EtfState {
 function revalidateEtf() {
   revalidatePath("/etf");
   revalidatePath("/dashboard");
-  revalidatePath("/savings");
   revalidatePath("/history");
   revalidatePath("/charts");
 }

@@ -34,7 +34,6 @@ interface Item {
 
 const PRIMARY: Item[] = [
   { href: "/more/cashflow", label: "Expected cashflow", hint: "What a month is planned to do", Icon: ArrowUpRight },
-  { href: "/savings", label: "Savings", hint: "Money set aside, per bucket", Icon: Coins },
 ];
 
 /** Where money is held or owed: cash wallets, and the cards that are wallets run negative. */

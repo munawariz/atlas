@@ -14,12 +14,15 @@ export default function StatsTabs({
   overview,
   installments,
   savingInvestment,
+  initialTab = 0,
 }: {
   overview: ReactNode;
   installments: ReactNode;
   savingInvestment: ReactNode;
+  /** 0 Overview, 1 Installments, 2 Saving. `?tab=saving` opens the Saving tab. */
+  initialTab?: number;
 }) {
-  const [active, setActive] = useState(0);
+  const [active, setActive] = useState(initialTab);
 
   const tabs = [
     { label: "Overview", panel: overview },

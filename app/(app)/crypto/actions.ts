@@ -25,7 +25,6 @@ export interface CryptoState {
 function revalidateCrypto() {
   revalidatePath("/crypto");
   revalidatePath("/dashboard");
-  revalidatePath("/savings");
   revalidatePath("/history");
   revalidatePath("/charts");
 }

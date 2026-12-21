@@ -67,9 +67,9 @@ const CARD = "rounded-[var(--radius-card)] bg-white shadow-[var(--shadow-xs)]";
 export default async function DashboardPage({
   searchParams,
 }: {
-  searchParams: Promise<{ d?: string }>;
+  searchParams: Promise<{ d?: string; tab?: string }>;
 }) {
-  const { d } = await searchParams;
+  const { d, tab } = await searchParams;
   const day = /^\d{4}-\d{2}-\d{2}$/.test(d ?? "") ? (d as string) : todayISO();
   const monthKey = monthKeyOf(day);
 
@@ -375,6 +375,7 @@ export default async function DashboardPage({
       <DaySwitcher day={day} />
 
       <StatsTabs
+        initialTab={tab === "saving" ? 2 : tab === "installments" ? 1 : 0}
         overview={
           <div className="space-y-3">
             {/* --- Net worth hero -------------------------------------- */}
@@ -1138,6 +1139,10 @@ function SavingInvestmentTab({
         <h2 className="label mb-4">
           Set aside · {monthName(parseInt(monthKey.slice(5, 7), 10))}
         </h2>
+        <p className="-mt-2 mb-3 text-[13px] text-ink-500">
+          Money you have set aside is held outside your wallet net worth: moving
+          money into a bucket takes it out, and withdrawing puts it back.
+        </p>
         <div className="grid grid-cols-2 gap-2">
           {[
             { label: "Saved", value: saved },

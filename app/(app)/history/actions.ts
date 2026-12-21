@@ -15,7 +15,6 @@ function revalidateLedger() {
   revalidatePath("/", "layout");
   revalidatePath("/dashboard");
   revalidatePath("/history");
-  revalidatePath("/savings");
   revalidatePath("/charts");
   revalidatePath("/balances");
 }

@@ -171,7 +171,7 @@ their own **Move sheet** (`components/MoveSheet.tsx`), opened from the tab bar's
 
 - **Wallets** hold real cash (Cash, Bank, E-Wallet, Broker). Their sum is **net worth**.
 - **Saving/investment categories are buckets**, not wallets. Money moved into a bucket
-  *leaves* net worth. `Savings page balance = Σ contributions − Σ withdrawals`.
+  *leaves* net worth. A bucket's balance (Home → Saving tab) `= Σ contributions − Σ withdrawals`.
 - **Forex holdings are tracked separately** in a foreign currency and are **never counted in
   IDR net worth** — they're shown on their own line with a live reference rate.
 - **A credit card is a wallet that runs negative.** A purchase on it is an ordinary `expense`
@@ -1237,7 +1237,7 @@ app/
     dashboard/            page.tsx · StatsTabs · InstallmentsTab · SavingInvestmentTab · SpendBreakdown
     history/              page.tsx · HistoryClient.tsx · actions.ts · [id]/{page,EditForm,ForexEditForm}
     charts/               page.tsx · ChartsClient.tsx
-    savings/page.tsx
+    savings/page.tsx      redirect → /dashboard?tab=saving
     balances/             page.tsx · BalancesForm.tsx · actions.ts
     stocks/               page.tsx · StockTradeForm · StockDividendForm · actions.ts
     stocks/targets/       page.tsx · StockTargetRow.tsx
@@ -1358,10 +1358,12 @@ Server loads `getChartData()` once. `ChartsClient` (client, hand-rolled SVG — 
 
 Palette: `#f85149 #e3b341 #58a6ff #a371f7 #3fb950 #db61a2 #f0883e #56d364 #79c0ff #d2a8ff`.
 
-### `/savings`
-Read-only. Hero "Set aside · all time" with Saved / Invested split, then a card per bucket:
-balance, a bar relative to the largest bucket, and `in` / `out` totals. Copy must state the
-balance is **held outside wallet net worth**.
+### `/savings` (removed)
+The standalone Savings page is gone. `/savings` is now only a redirect to
+`/dashboard?tab=saving`, so old links and bookmarks still land on the Home **Saving** tab
+(`StatsTabs` reads `?tab=saving` as its initial tab). That tab carries the "Set aside" buckets and
+the copy that the money is **held outside wallet net worth**. There is no `/more` entry and no
+`revalidatePath("/savings")` any more.
 
 ### `/balances`
 Edit the per-wallet **opening** balance, stored at `getOpeningMonth()` — resolve it, never assume
@@ -1413,10 +1415,10 @@ name, and an optional opening balance **with its IDR cost** (seeded as a wallet-
 `buy` so the holding starts with a cost basis). Finally a month-grouped history log.
 
 ### `/more` (index)
-A settings list: Charts · Expected cashflow · Savings, then two collapsible groups —
+A settings list: Expected cashflow, then two collapsible groups —
 **Accounts** (Wallets · Credit cards · Starting balances) and **Investment** (Stocks · Bonds ·
 Crypto · ETF · Forex), each summary listing what it holds — then Budgets · My Installment ·
-Lending · Categories · Installment providers · Settings, then a Backup snapshot card and a Log
+Lending · Categories · Installment providers · Charts · Settings, then a Backup snapshot card and a Log
 out form.
 
 ### `/more/budgets`
@@ -1541,7 +1543,7 @@ Rules:
   (cost-basis withdrawal + P/L row + trade row); discovering an unmapped category halfway through
   leaves a half-booked trade. Resolve everything up front, bail if anything is `null`, then write.
 - Every action ends with the `revalidatePath()` calls for **every** page its data feeds
-  (e.g. a stock trade revalidates `/stocks`, `/dashboard`, `/savings`, `/history`).
+  (e.g. a stock trade revalidates `/stocks`, `/dashboard`, `/history`).
 - Actions used with `useActionState` return `{ ok?, error?, nonce?: Date.now(), savedLabel? }`;
   the `nonce` is what lets the client detect a repeat success and reset the form.
 - Actions bound to a row use `action={fn.bind(null, id)}`.
@@ -1636,7 +1638,7 @@ so a TLS reverse proxy must sit in front.
 4. `lib/auth.ts`, `lib/supabaseServer.ts`, `proxy.ts`, `/login`.
 5. `app/globals.css`, `app/layout.tsx`, `(app)/layout.tsx`, `components/BottomNav.tsx`.
 6. `lib/data.ts` → `/add` (with `TxnFields`) → `/history` → `/history/[id]`.
-7. `/balances`, `/savings`, `lib/settings.ts`, `/more` index, `/more/wallets`, `/more/categories`.
+7. `/balances`, `lib/settings.ts`, `/more` index, `/more/wallets`, `/more/categories`.
 8. Budgets: `recurring_budgets` resolution → `/more/budgets` → `/more/cashflow`.
 9. `/dashboard` with all three tabs.
 10. Paylater (providers → items → payments), Loans.
@@ -1658,7 +1660,7 @@ so a TLS reverse proxy must sit in front.
       (the delta trigger reverses OLD and applies NEW).
 - [ ] Deleting a transaction restores the previous net worth exactly.
 - [ ] Set opening balances → dashboard net worth = opening + all subsequent moves.
-- [ ] `saving` reduces net worth and increases the Savings bucket; `withdrawal` reverses both.
+- [ ] `saving` reduces net worth and increases the saving bucket (Home Saving tab); `withdrawal` reverses both.
 - [ ] A budget saved with scope `forward` applies to that month and every later month; a `month`
       override wins for exactly one month; `all` wipes both and applies everywhere.
 - [ ] Daily/weekly/yearly budgets show correct monthly-equivalent totals on the dashboard.

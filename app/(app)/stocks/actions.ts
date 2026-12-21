@@ -28,7 +28,6 @@ function revalidateStocks() {
   revalidatePath("/stocks");
   revalidatePath("/stocks/targets");
   revalidatePath("/dashboard");
-  revalidatePath("/savings");
   revalidatePath("/history");
   revalidatePath("/charts");
   revalidatePath("/more/cashflow");
