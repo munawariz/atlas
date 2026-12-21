@@ -9,20 +9,22 @@ import {
   getCategoryGroups,
   getGroupMembers,
   getRecentCategoryIds,
+  getRecurringEntries,
   getWallets,
 } from "@/lib/data";
 
 // The Add sheet lives in the tab bar, so every page needs its options at hand. Fetching
 // them here — behind Suspense — rather than in the layout body keeps the shell synchronous:
-// header, nav and the page skeleton stream immediately instead of waiting on five queries.
+// header, nav and the page skeleton stream immediately instead of waiting on six queries.
 async function NavWithOptions() {
-  const [wallets, categories, groups, members, recentCategoryIds] =
+  const [wallets, categories, groups, members, recentCategoryIds, recurring] =
     await Promise.all([
       getWallets(),
       getCategories(),
       getCategoryGroups(),
       getGroupMembers(),
       getRecentCategoryIds(),
+      getRecurringEntries(),
     ]);
 
   return (
@@ -32,6 +34,7 @@ async function NavWithOptions() {
       groups={groups}
       members={members}
       recentCategoryIds={recentCategoryIds}
+      recurring={recurring}
     />
   );
 }

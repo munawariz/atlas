@@ -9,6 +9,7 @@
     "migrate": "node scripts/migrate.mjs supabase/migrations/0001_init.sql",
     "migrate:perf": "node scripts/migrate.mjs supabase/migrations/0002_perf_rpc.sql",
     "seed": "node scripts/migrate.mjs supabase/seed.sql",
+    "test": "node scripts/test-recurring.mjs",
     "icons": "node scripts/gen-icons.mjs"
   },
   "dependencies": {

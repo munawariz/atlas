@@ -172,6 +172,47 @@ create table if not exists paylater_payments (
 );
 
 -- ---------------------------------------------------------------------------
+-- Recurring entries: templates that turn into draft transactions when due. The transaction
+-- type is the category's kind. `next_due` is the oldest occurrence not yet saved or skipped;
+-- `due_day` remembers the intended day of the month, which a short month clamps.
+-- ---------------------------------------------------------------------------
+create table if not exists recurring_entries (
+  id bigint generated always as identity primary key,
+  category_id bigint references categories(id) on delete set null,
+  wallet_id bigint references wallets(id) on delete set null,
+  amount bigint not null check (amount > 0),
+  description text,
+  period text not null check (period in ('weekly', 'monthly')),
+  next_due date not null,
+  due_day int not null check (due_day between 1 and 31)
+);
+
+-- Saves drafts and moves their recurring entries on, all or nothing. An entry advances only if
+-- it still sits on the date being saved, so a second tap or device cannot book it twice.
+create or replace function fn_save_drafts(p_rows jsonb, p_due jsonb)
+returns void language plpgsql as $$
+declare d record;
+begin
+  for d in
+    select * from jsonb_to_recordset(p_due) as x(id bigint, due date, next_due date) order by id
+  loop
+    update recurring_entries set next_due = d.next_due
+      where id = d.id and next_due = d.due;
+    if not found then
+      raise exception 'recurring entry % is no longer due on %', d.id, d.due using errcode = 'AT001';
+    end if;
+  end loop;
+
+  insert into transactions
+    (occurred_on, type, amount, description, category_id, source_wallet_id, dest_wallet_id)
+  select occurred_on, type, amount, description, category_id, source_wallet_id, dest_wallet_id
+  from jsonb_to_recordset(p_rows) as r(
+    occurred_on date, type txn_type, amount bigint, description text,
+    category_id bigint, source_wallet_id bigint, dest_wallet_id bigint);
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
 -- Forex. `units` is the CURRENT balance; NOT counted in IDR net worth.
 -- ---------------------------------------------------------------------------
 create table if not exists forex_accounts (

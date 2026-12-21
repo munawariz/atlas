@@ -2,13 +2,15 @@
 
 import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
-import { useState, type ComponentType } from "react";
+import { useEffect, useState, type ComponentType } from "react";
 import AddSheet from "./AddSheet";
 import MoveSheet from "./MoveSheet";
+import { OPEN_ADD_EVENT } from "./ReviewDueButton";
 import type {
   Category,
   CategoryGroup,
   CategoryGroupMember,
+  RecurringEntry,
   Wallet,
 } from "@/lib/types";
 import {
@@ -49,6 +51,7 @@ export default function BottomNav({
   groups = [],
   members = [],
   recentCategoryIds = [],
+  recurring = [],
   loading = false,
 }: {
   wallets?: Wallet[];
@@ -56,12 +59,20 @@ export default function BottomNav({
   groups?: CategoryGroup[];
   members?: CategoryGroupMember[];
   recentCategoryIds?: number[];
+  recurring?: RecurringEntry[];
   /** True in the layout's Suspense fallback: same visuals, but the sheets stay closed. */
   loading?: boolean;
 }) {
   const pathname = usePathname() || "";
   const [addOpen, setAddOpen] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
+
+  useEffect(() => {
+    if (loading) return;
+    const openAdd = () => setAddOpen(true);
+    window.addEventListener(OPEN_ADD_EVENT, openAdd);
+    return () => window.removeEventListener(OPEN_ADD_EVENT, openAdd);
+  }, [loading]);
 
   // Longest match wins, so /more/budgets lights Budget rather than More.
   const activeHref = SLOTS.reduce<string | null>((best, slot) => {
@@ -146,6 +157,7 @@ export default function BottomNav({
             groups={groups}
             members={members}
             recentCategoryIds={recentCategoryIds}
+            recurring={recurring}
             open={addOpen}
             onClose={() => setAddOpen(false)}
           />

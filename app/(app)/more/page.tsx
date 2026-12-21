@@ -1,6 +1,7 @@
 import Link from "next/link";
 import {
   ArrowUpRight,
+  Bell,
   Bitcoin,
   ChevronDown,
   Coins,
@@ -54,6 +55,7 @@ const INVESTMENT: Item[] = [
 
 const MANAGE: Item[] = [
   { href: "/more/budgets", label: "Budgets", hint: "Limits and targets per category", Icon: SlidersHorizontal },
+  { href: "/more/recurring", label: "Recurring", hint: "Rent, salary, subscriptions", Icon: Bell },
   { href: "/more/paylater", label: "Installments", hint: "What you owe each month", Icon: CreditCard },
   { href: "/more/loans", label: "Lending", hint: "Money other people owe you", Icon: Coins },
   { href: "/more/categories", label: "Categories", hint: "What your transactions get labelled with", Icon: FileText },

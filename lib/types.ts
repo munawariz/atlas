@@ -99,6 +99,19 @@ export interface EffectiveBudget {
 /** The three save scopes shared by budgets and stock buy targets (ATLAS.md §3.4). */
 export type SaveScope = "month" | "forward" | "all";
 
+/** A template that becomes a draft transaction on `next_due`; its type is its category's kind. */
+export interface RecurringEntry {
+  id: number;
+  category_id: number | null;
+  wallet_id: number | null;
+  amount: number;
+  description: string | null;
+  period: "weekly" | "monthly";
+  next_due: string; // YYYY-MM-DD, the oldest occurrence not yet saved or skipped
+  /** Intended day of the month, kept apart from `next_due` because short months clamp it. */
+  due_day: number;
+}
+
 export interface PaylaterProvider {
   id: number;
   name: string;

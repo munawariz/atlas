@@ -1,6 +1,7 @@
 import Link from "next/link";
 import DaySwitcher from "@/components/DaySwitcher";
 import RefreshOnFocus from "@/components/RefreshOnFocus";
+import ReviewDueButton from "@/components/ReviewDueButton";
 import { ChevronRight, CreditCard, LineChart } from "@/components/icons";
 import { getCreditCards } from "@/lib/creditCards";
 import {
@@ -13,6 +14,7 @@ import {
   getPaylaterItems,
   getPaylaterPayments,
   getPaylaterProviders,
+  getRecurringEntries,
   getWallets,
   monthKeyOf,
   monthlyEquivalent,
@@ -22,7 +24,8 @@ import { itemActiveIn, loanAutoBudget } from "@/lib/autoBudget";
 import { getForexAccounts, getForexRate, getForexTransactions } from "@/lib/forex";
 import { getAverageBuyPerLot, getStockTargetsForMonth, getStockTrades, LOT_SIZE } from "@/lib/stocks";
 import { missingSettings } from "@/lib/settings";
-import { formatMonth, formatRupiah, monthName, todayISO } from "@/lib/format";
+import { formatDateShort, formatMonth, formatRupiah, monthName, todayISO } from "@/lib/format";
+import { addDays, dueEntries, type RecurringItem } from "@/lib/recurring";
 import type { Category, Transaction } from "@/lib/types";
 import StatsTabs from "./StatsTabs";
 import SpendBreakdown, { type BreakdownSlice } from "./SpendBreakdown";
@@ -57,6 +60,7 @@ export default async function DashboardPage({
     avgBuy,
     missing,
     creditCards,
+    recurring,
   ] = await Promise.all([
     getWallets(),
     getCategories(true),
@@ -73,9 +77,15 @@ export default async function DashboardPage({
     getAverageBuyPerLot(),
     missingSettings(),
     getCreditCards(),
+    getRecurringEntries(),
   ]);
 
   const catById = new Map(categories.map((c) => [c.id, c]));
+
+  // A reminder is about now, so it stays off other days.
+  const today = todayISO();
+  const dueSoon =
+    day === today ? dueEntries(recurring, categories, wallets, addDays(today, 6)) : [];
 
   // A credit card is a wallet that runs negative (lib/creditCards.ts). The home net worth
   // leaves cards out — it is the cash you hold — and what is owed is shown on its own below.
@@ -402,6 +412,8 @@ export default async function DashboardPage({
               )}
             </section>
 
+            {dueSoon.length > 0 && <DueSoon items={dueSoon} today={today} />}
+
             {/* --- Spent this day -------------------------------------- */}
             <details className="overflow-hidden rounded-[var(--radius-card)] bg-white shadow-[var(--shadow-xs)]">
               <summary className="flex items-center gap-3 px-4 py-3.5">
@@ -562,6 +574,57 @@ function SetupBanner({ count }: { count: number }) {
         Open Settings →
       </span>
     </Link>
+  );
+}
+
+/** Recurring entries due within seven days, overdue ones first. */
+function DueSoon({ items, today }: { items: RecurringItem[]; today: string }) {
+  const ready = items.filter((i) => i.next_due <= today).length;
+  return (
+    <section className="rounded-[var(--radius-card)] bg-white p-4 shadow-[var(--shadow-xs)]">
+      <div className="flex items-baseline justify-between gap-2">
+        <h2 className="label">Due this week</h2>
+        <Link
+          href="/more/recurring"
+          className="text-[13px] font-semibold text-forest-800 no-underline"
+        >
+          Manage
+        </Link>
+      </div>
+      <ul className="mt-1">
+        {items.map((item) => (
+          <li key={item.id} className="flex items-center justify-between gap-3 py-2">
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[14px] font-medium text-ink-900">
+                {item.description || item.category.name}
+              </span>
+              <span
+                className={`block text-[13px] ${
+                  item.next_due < today
+                    ? "font-semibold text-negative-600"
+                    : "text-ink-500"
+                }`}
+              >
+                {item.next_due < today
+                  ? `Overdue since ${formatDateShort(item.next_due)}`
+                  : item.next_due === today
+                    ? "Today"
+                    : formatDateShort(item.next_due)}
+              </span>
+            </span>
+            <span className="shrink-0 text-[14px] font-semibold text-ink-900 tabular-nums">
+              {item.category.kind === "income" && "+"}
+              {formatRupiah(item.amount)}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {ready > 0 && (
+        <div className="mt-2">
+          <ReviewDueButton count={ready} />
+        </div>
+      )}
+    </section>
   );
 }
 

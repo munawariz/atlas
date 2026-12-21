@@ -19,6 +19,7 @@ import type {
   PaylaterItem,
   PaylaterPayment,
   PaylaterProvider,
+  RecurringEntry,
   Transaction,
   TxnType,
   Wallet,
@@ -651,6 +652,23 @@ export function monthlyEquivalent(
       return amount;
   }
 }
+
+// =============================================================================
+// Recurring entries
+// =============================================================================
+
+export const getRecurringEntries = cache(async (): Promise<RecurringEntry[]> => {
+  const { data, error } = await supabaseServer()
+    .from("recurring_entries")
+    .select("*")
+    .order("next_due", { ascending: true })
+    .order("id", { ascending: true });
+  if (error) {
+    if (isMissingTable(error)) return [];
+    throw error;
+  }
+  return (data ?? []) as RecurringEntry[];
+});
 
 // =============================================================================
 // Installments and loans

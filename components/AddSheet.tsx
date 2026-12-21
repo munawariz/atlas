@@ -22,12 +22,15 @@ import {
   type AddState,
   type DraftTransaction,
 } from "@/app/(app)/actions";
-import { formatNumber, todayISO } from "@/lib/format";
+import { skipRecurring } from "@/app/(app)/more/recurring/actions";
+import { formatDateShort, formatNumber, todayISO } from "@/lib/format";
+import { dueEntries, type RecurringItem } from "@/lib/recurring";
 import type {
   Category,
   CategoryGroup,
   CategoryGroupMember,
   CategoryKind,
+  RecurringEntry,
   TxnType,
   Wallet,
 } from "@/lib/types";
@@ -82,6 +85,7 @@ export default function AddSheet({
   groups,
   members,
   recentCategoryIds,
+  recurring,
   open,
   onClose,
 }: {
@@ -90,6 +94,7 @@ export default function AddSheet({
   groups: CategoryGroup[];
   members: CategoryGroupMember[];
   recentCategoryIds: number[];
+  recurring: RecurringEntry[];
   open: boolean;
   onClose: () => void;
 }) {
@@ -108,6 +113,19 @@ export default function AddSheet({
   const [draftsLoaded, setDraftsLoaded] = useState(false);
   const [bulkError, setBulkError] = useState<string | null>(null);
   const [bulkPending, startBulk] = useTransition();
+
+  // Recurring entries waiting to be saved. Edits are keyed by entry AND date, so the next
+  // occurrence never inherits an amount or an unticked box from the one before it.
+  const [dueEdits, setDueEdits] = useState<
+    Record<string, { amount?: string; off?: boolean }>
+  >({});
+  const due = open ? dueEntries(recurring, categories, wallets, todayISO()) : [];
+  const dueKey = (e: RecurringItem) => `${e.id}:${e.next_due}`;
+  const dueAmount = (e: RecurringItem) =>
+    dueEdits[dueKey(e)]?.amount ?? formatNumber(e.amount);
+  const dueChosen = due.filter((e) => !dueEdits[dueKey(e)]?.off);
+  const editDue = (e: RecurringItem, patch: { amount?: string; off?: boolean }) =>
+    setDueEdits((all) => ({ ...all, [dueKey(e)]: { ...all[dueKey(e)], ...patch } }));
 
   const [toast, setToast] = useState<string | null>(null);
   const lastNonce = useRef<number | undefined>(undefined);
@@ -176,7 +194,8 @@ export default function AddSheet({
 
   // Each answered step reveals the next below the fold — keep it in view as the sheet grows.
   useEffect(() => {
-    if (!open) return;
+    // Nothing answered yet: stay at the top, where due entries and drafts are.
+    if (!open || categoryId === null) return;
     const el = bodyRef.current;
     if (!el) return;
     const raf = requestAnimationFrame(() =>
@@ -373,18 +392,30 @@ export default function AddSheet({
   function saveDrafts() {
     setBulkError(null);
     startBulk(async () => {
-      const res = await addTransactions(drafts);
+      const res = await addTransactions(
+        drafts,
+        dueChosen.map((e) => ({ id: e.id, due: e.next_due, amount: dueAmount(e) }))
+      );
       if (!res.ok) return setBulkError(res.error ?? "Could not save the drafts.");
-      setToast(`${drafts.length} transactions saved`);
+      setToast(saveCount === 1 ? "1 transaction saved" : `${saveCount} transactions saved`);
       setDrafts([]);
       onClose();
     });
   }
 
-  const draftsTotal = drafts.reduce(
-    (sum, d) => sum + (parseInt(d.amount.replace(/\D/g, ""), 10) || 0),
-    0
-  );
+  function skipDue(entry: RecurringItem) {
+    setBulkError(null);
+    startBulk(async () => {
+      const res = await skipRecurring(entry);
+      if (!res.ok) setBulkError(res.error ?? "Could not skip that entry.");
+    });
+  }
+
+  const saveCount = drafts.length + dueChosen.length;
+  const draftsTotal = [
+    ...drafts.map((d) => d.amount),
+    ...dueChosen.map(dueAmount),
+  ].reduce((sum, amt) => sum + (parseInt(amt.replace(/\D/g, ""), 10) || 0), 0);
 
   return (
     <>
@@ -453,12 +484,62 @@ export default function AddSheet({
 
             <div ref={bodyRef} className="min-h-0 flex-1 overflow-y-auto px-5 pb-5">
               {/* --- Drafts: staged entries, committed together in one save ---- */}
-              {drafts.length > 0 && (
+              {drafts.length + due.length > 0 && (
                 <section className="mb-4 rounded-[var(--radius-card)] bg-cream-100 p-3">
                   <div className="label mb-2">
-                    Drafts ({drafts.length}) · Rp {formatNumber(draftsTotal)}
+                    Drafts ({saveCount}) · Rp {formatNumber(draftsTotal)}
                   </div>
                   <ul className="mb-3 space-y-1">
+                    {due.map((e) => {
+                      const name = e.description || e.category.name;
+                      return (
+                        <li
+                          key={dueKey(e)}
+                          className="flex items-center gap-2 text-[13px] text-ink-700"
+                        >
+                          <label className="flex min-h-11 min-w-0 flex-1 items-center gap-2">
+                            <input
+                              type="checkbox"
+                              checked={!dueEdits[dueKey(e)]?.off}
+                              onChange={(ev) => editDue(e, { off: !ev.target.checked })}
+                              className="h-5 w-5 shrink-0 accent-forest-800"
+                            />
+                            <span className="min-w-0">
+                              <span className="block truncate font-semibold">{name}</span>
+                              <span className="block truncate text-ink-500">
+                                {e.wallet.name} · {formatDateShort(e.next_due)}
+                              </span>
+                            </span>
+                          </label>
+                          {/* Enter is swallowed: it would submit the form below, a different entry. */}
+                          <input
+                            value={dueAmount(e)}
+                            onChange={(ev) => {
+                              const raw = ev.target.value.replace(/\D/g, "");
+                              editDue(e, {
+                                amount: raw ? formatNumber(parseInt(raw, 10)) : "",
+                              });
+                            }}
+                            onKeyDown={(ev) => {
+                              if (ev.key === "Enter") ev.preventDefault();
+                            }}
+                            inputMode="numeric"
+                            autoComplete="off"
+                            aria-label={`Amount for ${name}`}
+                            className="h-11 w-28 shrink-0 rounded-[var(--radius-input)] border border-[var(--border-default)] bg-white px-2 text-right text-[16px] font-semibold text-ink-900 tabular-nums"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => skipDue(e)}
+                            disabled={bulkPending}
+                            aria-label={`Skip ${name} due ${formatDateShort(e.next_due)}`}
+                            className="h-11 shrink-0 px-1 font-semibold text-forest-800 disabled:opacity-60"
+                          >
+                            Skip
+                          </button>
+                        </li>
+                      );
+                    })}
                     {drafts.map((d, i) => {
                       const cat = categories.find((c) => c.id === d.category_id);
                       const wid =
@@ -503,10 +584,10 @@ export default function AddSheet({
                   <button
                     type="button"
                     onClick={saveDrafts}
-                    disabled={bulkPending}
+                    disabled={bulkPending || saveCount === 0}
                     className="h-11 w-full rounded-[var(--radius-button)] bg-forest-800 text-[15px] font-semibold text-white disabled:opacity-60"
                   >
-                    {bulkPending ? "Saving…" : `Save all ${drafts.length}`}
+                    {bulkPending ? "Saving…" : `Save all ${saveCount}`}
                   </button>
                 </section>
               )}

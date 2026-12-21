@@ -1442,6 +1442,20 @@ Add form + list with rename / archive-toggle / reorder. Categories are grouped b
 transactions go uncategorized, budgets cascade, paylater unlinks). Wallets reorder with up/down
 buttons that renumber `sort_order` 0..n so ordering is always gap-free.
 
+### `/more/recurring` ("Recurring")
+Templates for rent, salary, subscriptions: category, wallet, amount, weekly or monthly, next due
+date. `recurring_entries` stores them; the transaction type is the category's kind, so transfers
+and withdrawals cannot recur. Date rules live in `lib/recurring.ts` (`npm test`).
+
+- **Nothing books itself.** A due entry waits among the Add sheet's drafts with an editable
+  amount, a tick, and Skip. It books on its due date, not the day it was saved.
+- **`next_due` is the oldest open occurrence.** Several missed ones surface one at a time.
+- **Saving goes through `fn_save_drafts`**, which inserts the rows and advances `next_due` in one
+  database transaction, and only if `next_due` still matches — so no occurrence books twice.
+- **`due_day` is kept apart from `next_due`**, or the 31st would stay on the 28th after February.
+- An entry whose category or wallet is archived or deleted is paused until another is chosen.
+- Home shows "Due this week" (overdue plus the next seven days) on today's view only.
+
 ### `/more/paylater` ("My Installment")
 Month-scoped. Summary (count due, owed, already paid). Add form (item, monthly Rp, first/last
 month, provider, note). Active items **grouped by provider** with a per-group "Pay all" that books

@@ -26,6 +26,9 @@ Money is **Indonesian Rupiah**, stored as **integer rupiah** — never floats, n
 - **Expected cashflow** — a forward-looking plan for any month, drawn from budgets, loan
   schedules, active installments, and stock buy targets.
 - **Installments** grouped by provider, with per-month paid tracking and a per-group "pay all".
+- **Recurring entries** — rent, salary, subscriptions on a weekly or monthly schedule. Each one
+  waits in the Add sheet when it falls due; adjust the amount, save or skip. Nothing is recorded
+  without your tap, and no occurrence can be saved twice.
 - **Credit cards** — a card is a wallet that runs negative: purchases count as spending the day
   you swipe, paying the bill is a transfer. Each bill shows its minimum payment, due date and
   status, the interest a partial payment will cost, and how long paying only the minimum would
