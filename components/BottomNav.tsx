@@ -6,6 +6,7 @@ import { useEffect, useState, type ComponentType } from "react";
 import AddSheet from "./AddSheet";
 import MoveSheet from "./MoveSheet";
 import { OPEN_ADD_EVENT } from "./ReviewDueButton";
+import type { EtfAddOptions } from "@/lib/etf";
 import type {
   Category,
   CategoryGroup,
@@ -53,6 +54,8 @@ export default function BottomNav({
   recentCategoryIds = [],
   recurring = [],
   stockWalletId = null,
+  etfWalletId = null,
+  etf,
   loading = false,
 }: {
   wallets?: Wallet[];
@@ -62,6 +65,8 @@ export default function BottomNav({
   recentCategoryIds?: number[];
   recurring?: RecurringEntry[];
   stockWalletId?: number | null;
+  etfWalletId?: number | null;
+  etf?: EtfAddOptions;
   /** True in the layout's Suspense fallback: same visuals, but the sheets stay closed. */
   loading?: boolean;
 }) {
@@ -161,6 +166,8 @@ export default function BottomNav({
             recentCategoryIds={recentCategoryIds}
             recurring={recurring}
             stockWalletId={stockWalletId}
+            etfWalletId={etfWalletId}
+            etf={etf}
             open={addOpen}
             onClose={() => setAddOpen(false)}
           />

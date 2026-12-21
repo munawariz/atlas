@@ -122,6 +122,40 @@ const getAllEtfTrades = cache(async (): Promise<EtfTrade[]> => {
   }));
 });
 
+/** What the Add sheet needs to record ETF entries without asking twice. */
+export interface EtfAddOptions {
+  brokers: { id: number; name: string }[];
+  /** ETF tickers seen before, most recent first. */
+  tickers: string[];
+  /** The ETF and broker of the latest buy / sell / dividend, to prefill a weekly dividend. */
+  lastTicker: string | null;
+  lastBrokerId: number | null;
+}
+
+/** Two small queries (accounts are cached per request) rather than the whole ledger. */
+export async function getEtfAddOptions(): Promise<EtfAddOptions> {
+  const brokers = (await getEtfAccounts()).map((a) => ({ id: a.id, name: a.name }));
+  if (brokers.length === 0) {
+    return { brokers, tickers: [], lastTicker: null, lastBrokerId: null };
+  }
+  const { data, error } = await supabaseServer()
+    .from("etf_trades")
+    .select("ticker, account_id")
+    .not("ticker", "is", null)
+    .order("occurred_on", { ascending: false })
+    .order("id", { ascending: false })
+    .limit(100);
+  if (error && !isMissingTable(error)) throw error;
+  const rows = (data ?? []) as { ticker: string | null; account_id: number }[];
+  const tickers = [...new Set(rows.map((r) => r.ticker).filter((t): t is string => !!t))];
+  return {
+    brokers,
+    tickers,
+    lastTicker: rows[0]?.ticker ?? null,
+    lastBrokerId: rows[0] ? Number(rows[0].account_id) : null,
+  };
+}
+
 /** Newest first. */
 export async function getEtfTrades(asOf?: string): Promise<EtfTrade[]> {
   const all = await getAllEtfTrades();

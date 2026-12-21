@@ -9,6 +9,8 @@ import {
   recordStockTrade,
   type StockState,
 } from "@/app/(app)/stocks/actions";
+import { AddEtfTradeForm } from "@/components/AddEtfForms";
+import type { EtfAddOptions } from "@/lib/etf";
 import type { Wallet } from "@/lib/types";
 
 type TradeKind = "buy" | "sell" | "dividend";
@@ -24,6 +26,47 @@ const INITIAL: StockState = {};
  * stays in one place. The date comes from the sheet header.
  */
 export default function AddTradeForm({
+  wallets,
+  occurredOn,
+  defaultWalletId,
+  etf,
+  onSaved,
+}: {
+  wallets: Wallet[];
+  occurredOn: string;
+  defaultWalletId: number | null;
+  etf: EtfAddOptions;
+  onSaved: (label: string) => void;
+}) {
+  const [instrument, setInstrument] = useState<"stock" | "etf">("stock");
+
+  return (
+    <div className="space-y-2">
+      <PillSwitcher<"stock" | "etf">
+        options={[
+          { key: "stock", label: "Stock" },
+          { key: "etf", label: "ETF (USD)" },
+        ]}
+        value={instrument}
+        onChange={setInstrument}
+        ariaLabel="Instrument"
+        grow
+      />
+      {instrument === "stock" ? (
+        <StockTradeFields
+          wallets={wallets}
+          occurredOn={occurredOn}
+          defaultWalletId={defaultWalletId}
+          onSaved={onSaved}
+        />
+      ) : (
+        <AddEtfTradeForm options={etf} occurredOn={occurredOn} onSaved={onSaved} />
+      )}
+    </div>
+  );
+}
+
+function StockTradeFields({
   wallets,
   occurredOn,
   defaultWalletId,

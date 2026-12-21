@@ -1,17 +1,14 @@
 import ConfirmDeleteButton from "@/components/ConfirmDeleteButton";
-import FormSheet from "@/components/FormSheet";
 import RefreshOnFocus from "@/components/RefreshOnFocus";
 import { ChevronRight } from "@/components/icons";
 import { getEtfPortfolio, getEtfTrades, type EtfTrade } from "@/lib/etf";
-import { getWallets } from "@/lib/data";
-import { getSettings, mappedWalletId } from "@/lib/settings";
 import {
   formatDateShort,
   formatRupiah,
   formatUnits,
   formatUsd,
 } from "@/lib/format";
-import { EtfAddBrokerSheet, EtfMoveForm, EtfTradeForm } from "./EtfForms";
+import { EtfAddBrokerSheet } from "./EtfForms";
 import { deleteEtfBroker, deleteEtfTrade } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -39,21 +36,11 @@ function signed(n: number, fmt: (v: number) => string): string {
 }
 
 export default async function EtfPage() {
-  const [portfolio, trades, wallets, settings] = await Promise.all([
-    getEtfPortfolio(),
-    getEtfTrades(),
-    getWallets(),
-    getSettings(),
-  ]);
+  const [portfolio, trades] = await Promise.all([getEtfPortfolio(), getEtfTrades()]);
 
-  const defaultWalletId = mappedWalletId(settings, wallets, "wallet_etf");
   const brokers = portfolio.brokers.map((b) => ({ id: b.account.id, name: b.account.name }));
   const brokerName = new Map(brokers.map((b) => [b.id, b.name]));
   const multiBroker = brokers.length > 1;
-
-  const tickers = [
-    ...new Set(trades.map((t) => t.ticker).filter((t): t is string => !!t)),
-  ].sort();
 
   const pctPl =
     portfolio.pricedCostUsd > 0
@@ -97,76 +84,53 @@ export default async function EtfPage() {
         </section>
       ) : (
         <>
-          {/* --- Portfolio hero ---------------------------------------------- */}
+          {/* --- Hero: dollars you hold, what they paid out, and how the holdings stand --- */}
           <section className="rounded-[var(--radius-card)] bg-forest-800 p-5 on-forest">
             <div className="label" style={{ color: "var(--color-forest-300)" }}>
-              Total value · cash + holdings
+              USD cash
             </div>
             <div className="font-display text-[34px] font-extrabold leading-none tracking-[-0.03em] text-white tabular-nums">
-              {formatUsd(portfolio.totalValueUsd)}
+              {formatUsd(portfolio.cashUsd)}
             </div>
-            {valueIdr !== null && (
+            {portfolio.rate > 0 && (
               <div
-                className="mt-1 text-[13px] tabular-nums"
+                className="mt-1.5 text-[13px] tabular-nums"
                 style={{ color: "var(--color-forest-200)" }}
               >
-                ≈ {formatRupiah(valueIdr)} at {formatRupiah(Math.round(portfolio.rate))} / $
-              </div>
-            )}
-            {portfolio.pricedCostUsd > 0 && (
-              <div
-                className="mt-1.5 text-[13px] font-semibold tabular-nums"
-                style={{
-                  color:
-                    portfolio.unrealizedUsd >= 0
-                      ? "var(--color-lime-500)"
-                      : "var(--color-negative-500)",
-                }}
-              >
-                {signed(portfolio.unrealizedUsd, formatUsd)} ({pctPl.toFixed(1)}%) on
-                holdings
+                ≈ {formatRupiah(Math.round(portfolio.cashUsd * portfolio.rate))}
               </div>
             )}
 
-            <div className="mt-4 grid grid-cols-2 gap-2">
+            <div className="mt-4 grid grid-cols-3 gap-2">
               {[
-                { label: "USD cash", value: formatUsd(portfolio.cashUsd) },
                 { label: "Dividends", value: formatUsd(portfolio.dividendsUsd) },
-                { label: "Rupiah in", value: formatRupiah(portfolio.costIdr) },
+                { label: "Realized", value: signed(portfolio.realizedUsd, formatUsd) },
                 {
-                  label: "Rupiah P/L",
-                  value: rupiahPl === null ? "—" : signed(rupiahPl, formatRupiah),
+                  label: "Unrealized",
+                  value:
+                    portfolio.pricedCostUsd > 0
+                      ? signed(portfolio.unrealizedUsd, formatUsd)
+                      : "—",
                 },
               ].map((cell) => (
                 <div
                   key={cell.label}
-                  className="rounded-[14px] p-3"
+                  className="rounded-[14px] p-2.5"
                   style={{ background: "rgb(255 255 255 / 0.08)" }}
                 >
                   <div className="label" style={{ color: "var(--color-forest-300)" }}>
                     {cell.label}
                   </div>
-                  <div className="font-display text-[16px] font-bold text-white tabular-nums">
+                  <div className="font-display text-[14px] font-bold text-white tabular-nums">
                     {cell.value}
                   </div>
                 </div>
               ))}
             </div>
 
-            <p
-              className="mt-3 text-[12px] tabular-nums"
-              style={{ color: "var(--color-forest-300)" }}
-            >
-              Realized {formatUsd(portfolio.realizedUsd)} on sales ·{" "}
-              {formatRupiah(portfolio.realizedIdr)} on withdrawals
-              {portfolio.feesIdr > 0 && (
-                <> · {formatRupiah(portfolio.feesIdr)} fees &amp; tax paid</>
-              )}
-            </p>
-
             {portfolio.missing.length > 0 && (
               <p
-                className="mt-2 text-[12px]"
+                className="mt-3 text-[12px]"
                 style={{ color: "var(--color-warning-500)" }}
               >
                 No live price for {portfolio.missing.join(", ")}. It is left out of the
@@ -175,19 +139,55 @@ export default async function EtfPage() {
             )}
           </section>
 
-          {/* --- Entry sheets -------------------------------------------------- */}
-          <div className="grid grid-cols-2 gap-2">
-            <FormSheet triggerLabel="Top up / withdraw" title="Top up or withdraw">
-              <EtfMoveForm
-                brokers={brokers}
-                wallets={wallets}
-                defaultWalletId={defaultWalletId}
-              />
-            </FormSheet>
-            <FormSheet triggerLabel="Record a trade" title="Record a trade">
-              <EtfTradeForm brokers={brokers} tickers={tickers} />
-            </FormSheet>
-          </div>
+          {/* --- Quiet line: rupiah side, never the lead ----------------------- */}
+          <p className="-mt-2 flex flex-wrap items-baseline gap-x-1.5 px-1 text-[13px] text-ink-500">
+            <span>Total value</span>
+            <span className="tabular-nums">{formatUsd(portfolio.totalValueUsd)}</span>
+            {valueIdr !== null && (
+              <>
+                <span>≈</span>
+                <span className="tabular-nums">{formatRupiah(valueIdr)}</span>
+                <span>at</span>
+                <span className="tabular-nums">
+                  {formatRupiah(Math.round(portfolio.rate))}
+                </span>
+                <span>per $1</span>
+              </>
+            )}
+            <span>· Rupiah in</span>
+            <span className="tabular-nums">{formatRupiah(portfolio.costIdr)}</span>
+            {rupiahPl !== null && (
+              <>
+                <span>· P/L</span>
+                <span
+                  className={`tabular-nums ${
+                    rupiahPl >= 0 ? "text-positive-600" : "text-negative-600"
+                  }`}
+                >
+                  {signed(rupiahPl, formatRupiah)}
+                </span>
+              </>
+            )}
+            {portfolio.realizedIdr !== 0 && (
+              <>
+                <span>· Withdrawals</span>
+                <span className="tabular-nums">{formatRupiah(portfolio.realizedIdr)}</span>
+              </>
+            )}
+            {portfolio.feesIdr > 0 && (
+              <>
+                <span>· Fees &amp; tax</span>
+                <span className="tabular-nums">{formatRupiah(portfolio.feesIdr)}</span>
+              </>
+            )}
+          </p>
+
+          {/* --- Recording lives in the Add sheet ------------------------------- */}
+          <p className="px-1 text-[13px] text-ink-500">
+            Record a trade or dividend from <strong>Add</strong>, then <strong>Trade</strong>{" "}
+            and <strong>ETF</strong>. Move money to or from dollars under{" "}
+            <strong>Add</strong>, then <strong>USD</strong>.
+          </p>
 
           {/* --- Holdings ------------------------------------------------------ */}
           <section>
@@ -294,33 +294,12 @@ export default async function EtfPage() {
             )}
           </section>
 
-          {/* --- Brokers ------------------------------------------------------- */}
+          {/* --- Brokers: one account card while there is one, a list from two --- */}
           <section>
-            <h2 className="label mb-3">Brokers</h2>
+            <h2 className="label mb-3">{multiBroker ? "Brokers" : "Account"}</h2>
             <div className="space-y-2">
-              {portfolio.brokers.map((broker) => (
-                <details
-                  key={broker.account.id}
-                  className="overflow-hidden rounded-[var(--radius-card)] bg-white shadow-[var(--shadow-xs)]"
-                >
-                  <summary className="flex items-center gap-3 px-4 py-3">
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-[15px] font-bold text-ink-900">
-                        {broker.account.name}
-                      </span>
-                      <span className="block text-[13px] text-ink-500 tabular-nums">
-                        {formatUsd(broker.cashUsd)} cash · {broker.holdings.length}{" "}
-                        holding{broker.holdings.length === 1 ? "" : "s"}
-                      </span>
-                    </span>
-                    <span className="shrink-0 text-[15px] font-bold text-ink-900 tabular-nums">
-                      {formatUsd(broker.valueUsd)}
-                    </span>
-                    <span className="chevron shrink-0 text-ink-300">
-                      <ChevronRight size={18} />
-                    </span>
-                  </summary>
-
+              {portfolio.brokers.map((broker) => {
+                const details = (
                   <div className="space-y-3 border-t border-[var(--border-subtle)] p-4">
                     <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-[13px]">
                       {[
@@ -346,8 +325,46 @@ export default async function EtfPage() {
                       className="btn btn-ghost w-full text-[13px] text-negative-600"
                     />
                   </div>
-                </details>
-              ))}
+                );
+                const head = (
+                  <>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[15px] font-bold text-ink-900">
+                        {broker.account.name}
+                      </span>
+                      <span className="block text-[13px] text-ink-500 tabular-nums">
+                        {formatUsd(broker.cashUsd)} cash · {broker.holdings.length}{" "}
+                        holding{broker.holdings.length === 1 ? "" : "s"}
+                      </span>
+                    </span>
+                    <span className="shrink-0 text-[15px] font-bold text-ink-900 tabular-nums">
+                      {formatUsd(broker.valueUsd)}
+                    </span>
+                  </>
+                );
+                return multiBroker ? (
+                  <details
+                    key={broker.account.id}
+                    className="overflow-hidden rounded-[var(--radius-card)] bg-white shadow-[var(--shadow-xs)]"
+                  >
+                    <summary className="flex items-center gap-3 px-4 py-3">
+                      {head}
+                      <span className="chevron shrink-0 text-ink-300">
+                        <ChevronRight size={18} />
+                      </span>
+                    </summary>
+                    {details}
+                  </details>
+                ) : (
+                  <div
+                    key={broker.account.id}
+                    className="overflow-hidden rounded-[var(--radius-card)] bg-white shadow-[var(--shadow-xs)]"
+                  >
+                    <div className="flex items-center gap-3 px-4 py-3">{head}</div>
+                    {details}
+                  </div>
+                );
+              })}
             </div>
             <div className="mt-2">
               <EtfAddBrokerSheet />

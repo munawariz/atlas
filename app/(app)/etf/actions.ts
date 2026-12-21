@@ -109,9 +109,9 @@ export async function deleteEtfBroker(id: number): Promise<void> {
 /**
  * Top up a broker from a wallet, or withdraw USD back to one.
  *
- * A top-up is entered as the RUPIAH paid from the wallet; any fee and tax come off it first,
- * and the rest converts at the rate the broker gave. A withdrawal is entered in DOLLARS; the
- * rupiah it converts to follows from the rate, and any fee and tax come off that.
+ * Both directions are entered as the two amounts that actually moved: the RUPIAH and the
+ * DOLLARS. The rate is derived (rupiah / dollars) and stored on the row for display; there is
+ * no rate input. Fee and tax are no longer entered (the fields are not sent, so they are 0).
  *
  * A withdrawal books the same pair a stock sale does: a `withdrawal` of the rupiah those
  * dollars COST back out of the ETF bucket, plus a P/L row for the difference. That difference
@@ -130,12 +130,10 @@ export async function recordEtfMove(
 ): Promise<EtfState> {
   const accountId = optInt(formData.get("account_id"));
   const side = text(formData.get("side")) === "withdraw" ? "withdraw" : "topup";
-  const rate = decimal(formData.get("rate"));
   const occurredOn = text(formData.get("occurred_on"));
   const walletId = optInt(formData.get("wallet_id"));
 
   if (!accountId) return { error: "Choose a broker." };
-  if (!(rate > 0)) return { error: "Enter the rate, in rupiah per dollar." };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(occurredOn)) return { error: "Pick a date." };
   if (!walletId) return { error: "Choose a wallet." };
 
@@ -144,27 +142,30 @@ export async function recordEtfMove(
   const fee = digits(formData.get("fee"));
   const tax = digits(formData.get("tax"));
 
-  // `idr` is the rupiah actually converted — the dollars' cost basis on a top-up, the gross
-  // proceeds on a withdrawal. Never the charges.
-  let idr: number;
-  let usd: number;
-  if (side === "topup") {
-    const paid = digits(formData.get("idr"));
-    if (paid <= 0) return { error: "Enter the rupiah you paid." };
-    if (fee + tax >= paid) {
-      return { error: "Fee and tax take the whole top-up — nothing is left to convert." };
-    }
-    idr = paid - fee - tax;
-    usd = cents(idr / rate);
-  } else {
-    usd = cents(decimal(formData.get("usd")));
-    if (usd <= 0) return { error: "Enter the dollars you withdrew." };
-    idr = Math.round(usd * rate);
-    if (fee + tax > idr) {
-      return { error: "Fee and tax come to more than the withdrawal brings in." };
-    }
+  // Both sides are typed: the rupiah and the dollars. The rate is never entered; it is what
+  // the two amounts imply (rupiah / dollars), so any broker fee or tax is simply absorbed in
+  // it. `idr` is the rupiah converted — the dollars' cost basis on a top-up, the gross
+  // proceeds on a withdrawal. (`fee` and `tax` stay supported by the action but the Add sheet
+  // no longer sends them.)
+  const usd = cents(decimal(formData.get("usd")));
+  const idr = digits(formData.get("idr"));
+  if (idr <= 0) {
+    return {
+      error: side === "topup" ? "Enter the rupiah you sent." : "Enter the rupiah you received.",
+    };
   }
-  if (usd <= 0) return { error: "That converts to less than a cent." };
+  if (usd <= 0) {
+    return {
+      error: side === "topup" ? "Enter the dollars you received." : "Enter the dollars you sent.",
+    };
+  }
+  const rate = idr / usd;
+  if (side === "topup" && fee + tax >= idr) {
+    return { error: "Fee and tax take the whole top-up — nothing is left to convert." };
+  }
+  if (side === "withdraw" && fee + tax > idr) {
+    return { error: "Fee and tax come to more than the withdrawal brings in." };
+  }
 
   const broker = await brokerName(accountId);
   if (!broker) return { error: "That broker no longer exists." };

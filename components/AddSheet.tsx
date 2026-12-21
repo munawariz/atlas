@@ -10,6 +10,8 @@ import {
 } from "react";
 import PillSwitcher from "@/components/PillSwitcher";
 import AddTradeForm from "@/components/AddTradeForm";
+import { AddUsdMoveForm } from "@/components/AddEtfForms";
+import type { EtfAddOptions } from "@/lib/etf";
 import SubmitButton from "@/components/SubmitButton";
 import { X } from "@/components/icons";
 import {
@@ -53,6 +55,12 @@ import type {
  */
 
 const INITIAL: AddState = {};
+const EMPTY_ETF: EtfAddOptions = {
+  brokers: [],
+  tickers: [],
+  lastTicker: null,
+  lastBrokerId: null,
+};
 
 const KIND_ORDER: CategoryKind[] = ["expense", "income", "saving", "investment"];
 
@@ -88,6 +96,8 @@ export default function AddSheet({
   recentCategoryIds,
   recurring,
   stockWalletId = null,
+  etfWalletId = null,
+  etf = EMPTY_ETF,
   open,
   onClose,
 }: {
@@ -99,13 +109,17 @@ export default function AddSheet({
   recurring: RecurringEntry[];
   /** The mapped default stock wallet, pre-selected on the Trade form. */
   stockWalletId?: number | null;
+  /** The mapped default ETF wallet, pre-selected on the USD top-up / withdraw form. */
+  etfWalletId?: number | null;
+  /** Brokers, known tickers and the last ETF, so an ETF dividend is one field. */
+  etf?: EtfAddOptions;
   open: boolean;
   onClose: () => void;
 }) {
   const [state, formAction] = useActionState(addTransaction, INITIAL);
 
   // "Transaction" is the category flow below; "Trade" is a stock buy / sell / dividend.
-  const [mode, setMode] = useState<"transaction" | "trade">("transaction");
+  const [mode, setMode] = useState<"transaction" | "trade" | "usd">("transaction");
   const [tabKey, setTabKey] = useState("recent");
   const [categoryId, setCategoryId] = useState<number | null>(null);
   const [sourceWalletId, setSourceWalletId] = useState<number | null>(null);
@@ -425,9 +439,10 @@ export default function AddSheet({
   ].reduce((sum, amt) => sum + (parseInt(amt.replace(/\D/g, ""), 10) || 0), 0);
 
   const isTrade = mode === "trade";
-  // The Trade form is its own <form>, so the sheet shell is a plain div while it shows.
-  const Shell = (isTrade ? "div" : "form") as "form";
-  const shellProps = isTrade
+  const isOwnForm = mode !== "transaction";
+  // The Trade and USD forms are their own <form>, so the sheet shell is a plain div then.
+  const Shell = (isOwnForm ? "div" : "form") as "form";
+  const shellProps = isOwnForm
     ? {}
     : { action: formAction, onTouchStart: onSheetTouchStart, onTouchEnd: onSheetTouchEnd };
 
@@ -459,7 +474,7 @@ export default function AddSheet({
                 otherwise compress these fixed-height rows into the grid below. */}
             <div className="flex shrink-0 items-center gap-2 px-5 pb-2 pt-4">
               <h2 className="min-w-0 flex-1 truncate font-display text-[18px] font-bold text-ink-900">
-                {isTrade ? "Record a trade" : "Add a transaction"}
+                {isTrade ? "Record a trade" : mode === "usd" ? "Top up / withdraw USD" : "Add a transaction"}
               </h2>
               {/* Date, compact in the top-right corner. Almost always "today". */}
               <input
@@ -481,10 +496,11 @@ export default function AddSheet({
 
             {/* --- Transaction / Trade ------------------------------------- */}
             <div className="shrink-0 px-5 pb-2">
-              <PillSwitcher<"transaction" | "trade">
+              <PillSwitcher<"transaction" | "trade" | "usd">
                 options={[
                   { key: "transaction", label: "Transaction" },
                   { key: "trade", label: "Trade" },
+                  { key: "usd", label: "USD" },
                 ]}
                 value={mode}
                 onChange={setMode}
@@ -499,6 +515,20 @@ export default function AddSheet({
                   wallets={wallets}
                   occurredOn={occurredOn}
                   defaultWalletId={stockWalletId}
+                  etf={etf}
+                  onSaved={(label) => {
+                    setToast(label);
+                    onClose();
+                  }}
+                />
+              </div>
+            ) : mode === "usd" ? (
+              <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5 pt-1">
+                <AddUsdMoveForm
+                  options={etf}
+                  wallets={wallets}
+                  occurredOn={occurredOn}
+                  defaultWalletId={etfWalletId}
                   onSaved={(label) => {
                     setToast(label);
                     onClose();

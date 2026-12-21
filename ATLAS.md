@@ -1425,13 +1425,23 @@ net of anything sold) / proceeds / realized P/L, and a buy·sell timeline (newes
 bucket, P/L as its own income or expense row.
 
 ### `/etf`
-Hero in USD (cash + priced holdings), the rupiah equivalent at the live rate, unrealized USD
-P/L, and cells for USD cash, dividends, rupiah still invested, and rupiah P/L (hidden while any
-ticker is unpriced). Two sheets: **Top up / withdraw** (broker, rupiah or USD, rate, wallet,
-date — the other side previewed as you type) and **Record a trade** (Buy / Sell / Dividend in
-USD). Holding cards across brokers, a "Sold out" list keeping realized P/L and dividends,
-per-broker cards (deletable, taking every entry and ledger row with them), recent activity.
-A buy is refused beyond the broker's cash; a sell beyond units held.
+Hero in USD: USD cash as the big number (rupiah equivalent at the live rate as a quiet line),
+cells for dividends received, realized P/L and unrealized P/L (USD; unrealized "—" while nothing
+is priced), then a quiet line with total value, rupiah in, rupiah P/L (hidden while any ticker is
+unpriced), withdrawal P/L and fees. Holding cards across brokers, a "Sold out" list keeping
+realized P/L and dividends, recent activity. **With one broker there is a single "Account" card**
+(still deletable); a second broker restores the collapsible per-broker list. Deleting a broker
+takes every entry and ledger row with it. A buy is refused beyond the broker's cash; a sell
+beyond units held.
+
+Nothing is recorded on this page any more. From the **Add sheet**: *Trade → ETF (USD)* records
+Dividend (default; only the USD amount is typed, ticker and broker prefilled from the last ETF
+entry, date from the sheet header), Buy or Sell; the **USD** pill is *Top up / withdraw USD*
+(rupiah sent or received, USD received or sent, wallet, Top up | Withdraw). The rate is
+**derived** (rupiah ÷ USD) and shown read-only; there is no rate, fee or tax input, so
+`recordEtfMove` books fee/tax as 0 and the ledger rows are otherwise unchanged. The broker
+picker is hidden while one broker exists. The sheet's options come from `getEtfAddOptions()`
+(layout, one light query).
 
 ### `/more/forex`
 One card per currency: balance in foreign units (labeled **"not in networth"**), Invested (average

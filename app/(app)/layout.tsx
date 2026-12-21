@@ -12,13 +12,14 @@ import {
   getRecurringEntries,
   getWallets,
 } from "@/lib/data";
+import { getEtfAddOptions } from "@/lib/etf";
 import { getSettings, mappedWalletId } from "@/lib/settings";
 
 // The Add sheet lives in the tab bar, so every page needs its options at hand. Fetching
 // them here — behind Suspense — rather than in the layout body keeps the shell synchronous:
 // header, nav and the page skeleton stream immediately instead of waiting on six queries.
 async function NavWithOptions() {
-  const [wallets, categories, groups, members, recentCategoryIds, recurring, settings] =
+  const [wallets, categories, groups, members, recentCategoryIds, recurring, settings, etf] =
     await Promise.all([
       getWallets(),
       getCategories(),
@@ -27,6 +28,7 @@ async function NavWithOptions() {
       getRecentCategoryIds(),
       getRecurringEntries(),
       getSettings(),
+      getEtfAddOptions(),
     ]);
 
   return (
@@ -38,6 +40,8 @@ async function NavWithOptions() {
       recentCategoryIds={recentCategoryIds}
       recurring={recurring}
       stockWalletId={mappedWalletId(settings, wallets, "wallet_stock")}
+      etfWalletId={mappedWalletId(settings, wallets, "wallet_etf")}
+      etf={etf}
     />
   );
 }
