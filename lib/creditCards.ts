@@ -10,6 +10,7 @@ import {
   nextMonthKey,
   prevMonthKey,
 } from "./data";
+import { isAdjustment } from "./adjustment";
 import type { CreditCard, Transaction } from "./types";
 
 /**
@@ -296,12 +297,15 @@ function billAt(
       if (charge) chargesOwed += move.owed;
       else if (move.owed < 0) chargesOwed = Math.max(0, chargesOwed + move.owed);
     }
+    // An Adjustment only reconciles the figure with the bank: it is in the balance (above) but
+    // is neither spending nor a payment, so it stays out of `charged`, `paid` and `paidByDue`.
+    const adjustment = isAdjustment(move.txn);
     if (move.date > opened && move.date <= closing) {
       if (isInterest(move, cats)) interestRecorded += move.owed;
       else if (isFee(move, cats)) feesRecorded += move.owed;
-      else if (move.owed > 0) charged += move.owed;
+      else if (move.owed > 0 && !adjustment) charged += move.owed;
     }
-    if (move.date > closing && move.date <= nextClosing && move.owed < 0) {
+    if (move.date > closing && move.date <= nextClosing && move.owed < 0 && !adjustment) {
       paid -= move.owed;
       if (move.date <= due) paidByDue -= move.owed;
     }
@@ -460,7 +464,9 @@ export function cardBook(
 
   let unbilled = 0;
   for (const move of moves) {
-    if (move.date > latest && move.date <= today && move.owed > 0) unbilled += move.owed;
+    if (move.date > latest && move.date <= today && move.owed > 0 && !isAdjustment(move.txn)) {
+      unbilled += move.owed;
+    }
   }
 
   // Estimated charges are not in the ledger yet, but they are owed — except an admin fee on a
@@ -491,6 +497,19 @@ export function cardBook(
       .reverse()
       .slice(0, 15)
       .map((m) => m.txn),
+  };
+}
+
+/**
+ * The estimated interest and fees `cardBook` counted into `owedNow` that are not in the ledger
+ * yet. Take them off `owedNow` and what is left is what the ledger alone says the card owes.
+ */
+export function pendingEstimates(book: CardBook): { interest: number; fee: number } {
+  const bill = book.bill;
+  if (!bill) return { interest: 0, fee: 0 };
+  return {
+    interest: bill.interestEstimated ? bill.interest : 0,
+    fee: bill.feesEstimated ? bill.fees - (bill.status === "full" ? bill.adminFee : 0) : 0,
   };
 }
 

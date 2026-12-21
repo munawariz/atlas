@@ -1481,16 +1481,33 @@ Sort order for active items: **(1) single-month items first**, then (2) most mon
 then (3) shorter total schedule — so a 6-month/1-left ranks above a 12-month/1-left.
 
 ### `/more/cards` ("Credit cards")
-One section per card (cards whose wallet is archived are hidden): an **owed now** hero with the
-limit bar and available credit, "Last bill" / "Since the bill" cells; the **latest bill** —
-balance, minimum, paid, left to clear, due date, a status badge, the installments the bank adds
-on top (read-only, when a provider is linked), and advice worded for the bill's state with the
-interest the next bill would carry and a minimum-only payoff projection. Two sheets: **Pay the
-card** (Minimum / Full bill / Everything presets, cash wallets only) and **Interest or fee**
-(dated on the statement, pre-noting the app's estimate). Then past bills, recent activity
-(rows link to `/history/[id]`, where they are edited or deleted like any transaction), and the
-card's terms with "stop tracking as a card" (removes only the terms). Adding a card creates its
-wallet, or adopts an existing one. A collapsible explainer covers how the minimum works.
+One section per card (cards whose wallet is archived are hidden). Always visible: the **owed
+now** hero with the limit bar and available credit; a quiet line with the interest the next bill
+would carry (`book.interestNext`); a card with the **due date**, **Left to clear**, a status
+badge and the **Pay the card** sheet (Minimum / Full bill / Everything presets, cash wallets
+only); and two actions, **Match to bank** and **Interest or fee** (dated on the statement,
+pre-noting the app's estimate). Everything else sits in a closed **Details** fold: the last
+bill / since-the-bill cells, the bill itself (balance, minimum, paid, left to clear, fees), the
+installments the bank adds on top (read-only), advice and the minimum-only payoff projection,
+past bills, recent activity (rows link to `/history/[id]`) and the card's terms with "stop
+tracking as a card" (removes only the terms). "Add a card" is a page-level button (creates the
+wallet, or adopts an existing one). A collapsible "How are fees calculated?" explains the minimum.
+
+**Match to bank** (`MatchCardForm.tsx`, action `matchCardToBank`): type what the bank says you
+owe. The sheet shows Atlas says, the difference, the app's interest/fee estimate and the last 10
+rows. "Record it as" is **Interest or fee** (default, only when the bank is above Atlas) or
+**Adjustment**. Interest or fee books real expense rows through the same path as the Interest
+or fee sheet (interest, fee, or a split, seeded from the estimate), so they count in budgets and
+charts. Adjustment is the same one-sided `transfer` row Wallets uses (§ adjustments), dated
+today. A difference of 0 disables Record; a negative difference offers Adjustment only.
+`owedNow` includes the app's *estimated* interest/fee, so the interest/fee mode is checked
+against the ledger-only figure (`pendingEstimates(book)` in `lib/creditCards.ts`: a recorded
+interest or fee replaces its estimate), and the action re-reads the book after inserting and
+rolls the rows back if the card does not land on the bank's figure.
+
+An **Adjustment never counts as spending or as a payment** in the bill logic (`billAt`,
+`unbilled`): it moves the balance and `owedNow` so the card lands on the bank's figure, but stays
+out of `charged`, `paid`, `paidByDue` and so out of "Left to clear" / bill status accounting.
 
 Purchases are **not** entered here — they are ordinary expenses from the card's wallet in the
 Add sheet. Installments are untouched: still paid on My Installment.

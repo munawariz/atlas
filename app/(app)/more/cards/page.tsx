@@ -7,11 +7,13 @@ import {
   daysBetween,
   getCardBook,
   getCreditCards,
+  pendingEstimates,
   type BillStatus,
   type CardBill,
   type CardBook,
 } from "@/lib/creditCards";
 import { itemActiveIn } from "@/lib/autoBudget";
+import { walletEffect } from "@/lib/adjustment";
 import {
   getCategories,
   getPaylaterItems,
@@ -30,6 +32,7 @@ import {
   PayCardSheet,
   type PayPreset,
 } from "./CardForms";
+import { MatchCardSheet } from "./MatchCardForm";
 import { removeCreditCard } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -214,6 +217,18 @@ function CardSection({
   const adminPending =
     bill && bill.feesEstimated && bill.adminFee > 0 && !adminSticks ? bill.adminFee : 0;
 
+  const pending = pendingEstimates(book);
+  const recentRows = book.recent.slice(0, 10).map((txn) => {
+    const category = txn.category_id != null ? catById.get(txn.category_id)?.name : null;
+    const paysDown = txn.dest_wallet_id === card.wallet_id;
+    return {
+      id: txn.id,
+      date: txn.occurred_on,
+      label: txn.description || category || (paysDown ? "Payment" : "Charge"),
+      effect: walletEffect(txn, card.wallet_id),
+    };
+  });
+
   return (
     <section className="space-y-3">
       {/* --- What is owed ------------------------------------------------------ */}
@@ -241,25 +256,94 @@ function CardSection({
           </>
         )}
 
-        <div className="mt-4 grid grid-cols-2 gap-2">
-          {[
-            { label: "Last bill", value: bill ? formatRupiah(bill.balance) : "—" },
-            { label: "Since the bill", value: formatRupiah(book.unbilled) },
-          ].map((cell) => (
-            <div key={cell.label} className="rounded-[14px] p-3" style={{ background: "rgb(255 255 255 / 0.08)" }}>
-              <div className="label" style={{ color: "var(--color-forest-300)" }}>
-                {cell.label}
-              </div>
-              <div className="font-display text-[16px] font-bold text-white tabular-nums">
-                {cell.value}
-              </div>
-            </div>
-          ))}
-        </div>
       </div>
 
-      {/* --- The bill ---------------------------------------------------------- */}
+      {/* --- Interest the next bill would carry ------------------------------- */}
+      {book.interestNext > 0 && (
+        <p className="px-1 text-[13px] text-ink-500 tabular-nums">
+          Leave it unpaid and the {formatDateShort(book.nextClosing)} bill carries about{" "}
+          <strong className="text-ink-700">{formatRupiah(book.interestNext)}</strong> in
+          interest. An estimate.
+        </p>
+      )}
+
+      {/* --- Due date and what is left ---------------------------------------- */}
       <div className="space-y-3 rounded-[var(--radius-card)] bg-white p-4 shadow-[var(--shadow-xs)]">
+        {bill ? (
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0 text-[13px] text-ink-700">
+              {bill.balance > 0 ? (
+                <p>
+                  Due <strong>{formatDateShort(bill.due)}</strong> · {relative(today, bill.due)}
+                </p>
+              ) : (
+                <p>Bill of {formatDateShort(bill.closing)}</p>
+              )}
+              <p className="mt-0.5 text-ink-500 tabular-nums">
+                Left to clear{" "}
+                <strong className="text-ink-900">{formatRupiah(left)}</strong>
+              </p>
+            </div>
+            <span className={`badge shrink-0 ${STATUS[bill.status].className}`}>
+              {STATUS[bill.status].label}
+            </span>
+          </div>
+        ) : (
+          <p className="text-[14px] text-ink-700">
+            No bill yet. The first one prints on{" "}
+            <strong>{formatDateShort(book.nextClosing)}</strong>.
+          </p>
+        )}
+
+        <PayCardSheet cardId={card.id} wallets={cashWallets} presets={presets} />
+      </div>
+
+      {/* --- Actions ----------------------------------------------------------- */}
+      <div className="grid grid-cols-2 gap-2">
+        <MatchCardSheet
+          cardId={card.id}
+          cardName={wallet.name}
+          atlas={book.owedNow || 0}
+          ledgerOwed={book.owedNow - pending.interest - pending.fee || 0}
+          pendingInterest={pending.interest}
+          pendingFee={pending.fee}
+          suggestedInterest={suggestedInterest}
+          suggestedFee={suggestedFee}
+          defaultDate={bill?.closing ?? today}
+          today={today}
+          recent={recentRows}
+        />
+        <ChargeCardSheet
+          cardId={card.id}
+          defaultDate={bill?.closing ?? today}
+          suggestedInterest={suggestedInterest}
+          suggestedFee={suggestedFee}
+        />
+      </div>
+
+      {/* --- Details (closed) -------------------------------------------------- */}
+      <details className="overflow-hidden rounded-[var(--radius-card)] bg-white shadow-[var(--shadow-xs)]">
+        <summary className="flex items-center gap-3 px-4 py-3">
+          <span className="flex-1 text-[15px] font-semibold text-ink-900">Details</span>
+          <span className="chevron shrink-0 text-ink-300">
+            <ChevronRight size={18} />
+          </span>
+        </summary>
+        <div className="space-y-3 border-t border-[var(--border-subtle)] p-4">
+          <div className="grid grid-cols-2 gap-2 text-[13px]">
+            {[
+              ["Last bill", bill ? formatRupiah(bill.balance) : "—"],
+              ["Since the bill", formatRupiah(book.unbilled)],
+            ].map(([label, value]) => (
+              <div key={label} className="rounded-[14px] bg-cream-100 p-3">
+                <div className="label">{label}</div>
+                <div className="font-display text-[16px] font-bold text-ink-900 tabular-nums">
+                  {value}
+                </div>
+              </div>
+            ))}
+          </div>
+
         {bill ? (
           <>
             <div className="flex items-center justify-between gap-2">
@@ -299,12 +383,6 @@ function CardSection({
               ))}
             </dl>
 
-            {bill.balance > 0 && (
-              <p className="text-[13px] text-ink-700">
-                Due <strong>{formatDateShort(bill.due)}</strong> · {relative(today, bill.due)}
-              </p>
-            )}
-
             {installments && (
               <p className="text-[13px] text-ink-500 tabular-nums">
                 The bank adds {formatRupiah(installments.total)} of installments to this bill,
@@ -318,12 +396,7 @@ function CardSection({
 
             <BillAdvice book={book} left={left} minimumLeft={minimumLeft} beforeDue={beforeDue} />
           </>
-        ) : (
-          <p className="text-[14px] text-ink-700">
-            No bill yet. The first one prints on{" "}
-            <strong>{formatDateShort(book.nextClosing)}</strong>.
-          </p>
-        )}
+        ) : null}
 
         {adminPending > 0 && bill && (
           <p className="text-[13px] text-ink-500 tabular-nums">
@@ -345,17 +418,6 @@ function CardSection({
             so what you owe here matches.
           </p>
         )}
-
-        <div className="grid grid-cols-2 gap-2">
-          <PayCardSheet cardId={card.id} wallets={cashWallets} presets={presets} />
-          <ChargeCardSheet
-            cardId={card.id}
-            defaultDate={bill?.closing ?? today}
-            suggestedInterest={suggestedInterest}
-            suggestedFee={suggestedFee}
-          />
-        </div>
-      </div>
 
       {/* --- Past bills -------------------------------------------------------- */}
       {book.history.length > 0 && (
@@ -474,6 +536,8 @@ function CardSection({
           />
         </div>
       </details>
+        </div>
+      </details>
     </section>
   );
 }
@@ -562,7 +626,7 @@ function HowItWorks() {
     <details className="overflow-hidden rounded-[var(--radius-card)] bg-white shadow-[var(--shadow-xs)]">
       <summary className="flex items-center gap-3 px-4 py-3">
         <span className="flex-1 text-[15px] font-semibold text-ink-900">
-          How the minimum payment works
+          How are fees calculated?
         </span>
         <span className="chevron shrink-0 text-ink-300">
           <ChevronRight size={18} />

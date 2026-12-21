@@ -3,9 +3,11 @@
 import { revalidatePath, updateTag } from "next/cache";
 import { supabaseServer } from "@/lib/supabaseServer";
 import { TAGS } from "@/lib/cacheTags";
-import { getCreditCards } from "@/lib/creditCards";
-import { getWallets } from "@/lib/data";
-import { resolveCategoryId, unmappedError } from "@/lib/settings";
+import { getCardBook, getCreditCards, pendingEstimates } from "@/lib/creditCards";
+import { currentMonthKey, deriveWalletBalances, getCategories, getWallets } from "@/lib/data";
+import { todayISO } from "@/lib/format";
+import { getSettings, mappedCategoryId, resolveCategoryId, unmappedError } from "@/lib/settings";
+import { bookAdjustment } from "../actions";
 
 // Local helpers — three lines each, kept per action file by design (ATLAS.md §11).
 const digits = (v: FormDataEntryValue | null) =>
@@ -271,6 +273,117 @@ export async function chargeCreditCard(
     dest_wallet_id: null,
   });
   if (error) return { error: `Could not record that ${kind}.` };
+
+  revalidateCards();
+  return { ok: true, nonce: Date.now() };
+}
+
+/**
+ * Match to bank: bring what Atlas says the card owes to the figure on the bank's app.
+ *
+ *  - "charge": books the missing interest and/or fee as real expenses on the card (the same
+ *    rows "Interest or fee" books), so they count in budgets and charts.
+ *  - "adjust": books one Adjustment (see lib/adjustment.ts), which counts toward the card's
+ *    balance and nowhere else. Always dated today.
+ *
+ * `atlas` is the owed-now figure the sheet showed (estimates included); a stale one is
+ * refused. Estimated interest and fees stop being counted once the real ones are recorded, so
+ * the "charge" amounts are checked against the ledger-only balance, and the result is
+ * re-read afterwards: if it does not land on the bank's figure, the new rows are removed.
+ */
+export async function matchCardToBank(input: {
+  cardId: number;
+  atlas: number;
+  bank: number;
+  mode: "charge" | "adjust";
+  interest: number;
+  fee: number;
+  date: string;
+}): Promise<CardState> {
+  const { cardId, atlas, bank, mode, interest, fee, date } = input;
+  if (![cardId, atlas, bank, interest, fee].every(Number.isSafeInteger) || bank < 0) {
+    return { error: "Enter the bank's figure as a whole number." };
+  }
+  const found = await cardWallet(cardId);
+  if (!found) return { error: "Choose a card." };
+
+  const today = todayISO();
+  const [settings, categories] = await Promise.all([getSettings(), getCategories(true)]);
+  const cats = {
+    interest: mappedCategoryId(settings, categories, "cat_card_interest"),
+    fee: mappedCategoryId(settings, categories, "cat_card_fee"),
+  };
+  const book = await getCardBook(found.card, today, cats);
+  if (book.owedNow !== atlas) {
+    return { error: "The card changed. Close the sheet and open it again." };
+  }
+  const diff = bank - book.owedNow;
+  if (diff === 0) return { error: "Nothing to match: Atlas already says the same." };
+
+  if (mode === "adjust") {
+    const balances = await deriveWalletBalances(currentMonthKey());
+    const held = balances.get(found.wallet.id) ?? 0;
+    const result = await bookAdjustment({
+      walletId: found.wallet.id,
+      atlas: held,
+      real: held - diff,
+      date: today,
+    });
+    if (!result.ok) return { error: result.error ?? "Could not book the adjustment." };
+    revalidateCards();
+    return { ok: true, nonce: Date.now() };
+  }
+
+  if (interest < 0 || fee < 0 || interest + fee <= 0) {
+    return { error: "Enter the interest or fee the bank added." };
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > today) return { error: "Pick a valid date." };
+
+  const est = pendingEstimates(book);
+  const ledgerOwed = book.owedNow - est.interest - est.fee;
+  const landing =
+    ledgerOwed +
+    interest +
+    fee +
+    (interest === 0 ? est.interest : 0) +
+    (fee === 0 ? est.fee : 0);
+  if (landing !== bank) {
+    return { error: "Those amounts do not bring the card to the bank's figure." };
+  }
+
+  const rows: Record<string, unknown>[] = [];
+  for (const [kind, amount] of [
+    ["interest", interest],
+    ["fee", fee],
+  ] as const) {
+    if (amount <= 0) continue;
+    const key = kind === "fee" ? "cat_card_fee" : "cat_card_interest";
+    const categoryId = await resolveCategoryId(key);
+    if (categoryId === null) return { error: unmappedError(key) };
+    rows.push({
+      occurred_on: date,
+      type: "expense",
+      amount,
+      description: `${kind === "fee" ? "Fee" : "Interest"} ${found.wallet.name}`,
+      category_id: categoryId,
+      source_wallet_id: found.card.wallet_id,
+      dest_wallet_id: null,
+    });
+  }
+
+  const sb = supabaseServer();
+  const { data: inserted, error } = await sb.from("transactions").insert(rows).select("id");
+  if (error || !inserted) return { error: "Could not record that." };
+
+  const after = await getCardBook(found.card, today, cats);
+  if (after.owedNow !== bank) {
+    await sb.from("transactions").delete().in("id", inserted.map((r) => r.id));
+    revalidateCards();
+    return {
+      error:
+        "That date would not bring the card to the bank's figure. Use the statement date, or book an Adjustment.",
+    };
+  }
 
   revalidateCards();
   return { ok: true, nonce: Date.now() };
