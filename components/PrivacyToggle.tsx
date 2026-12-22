@@ -1,16 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { HIDDEN_KEY } from "@/lib/preferences";
 import { Eye, EyeOff } from "./icons";
-
-export const PRIVACY_KEY = "ft_hide_amounts";
 
 /**
  * Masks every amount inside a `.privacy-scope` by toggling `amounts-hidden` on <html>.
  *
  * The masking itself is pure CSS (globals.css §Privacy mode) so it applies before paint — this
- * button only flips the class and persists the choice. The root layout runs a blocking inline
- * script that reads the same key, so a reload never flashes the real numbers.
+ * button only flips the class, and remembers it for this session (lib/preferences.ts). Whether
+ * the app OPENS masked is a separate choice in More → Settings.
  */
 export default function PrivacyToggle({
   className = "",
@@ -31,8 +30,7 @@ export default function PrivacyToggle({
     setHidden(next);
     document.documentElement.classList.toggle("amounts-hidden", next);
     try {
-      if (next) localStorage.setItem(PRIVACY_KEY, "1");
-      else localStorage.removeItem(PRIVACY_KEY);
+      sessionStorage.setItem(HIDDEN_KEY, next ? "1" : "0");
     } catch {
       // Private-mode Safari throws on setItem. The class is already applied; losing the
       // preference across reloads is an acceptable degradation.

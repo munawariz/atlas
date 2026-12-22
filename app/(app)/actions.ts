@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { getCategories, getRecurringEntries } from "@/lib/data";
 import { nextDueDate } from "@/lib/recurring";
-import { resolveCategoryId, unmappedError } from "@/lib/settings";
+import { resolveCategoryId, categoryError } from "@/lib/settings";
 import { supabaseServer } from "@/lib/supabaseServer";
 import { digits, parseTransactionForm } from "@/lib/txnForm";
 import { TXN_TYPES, type TransactionInput } from "@/lib/types";
@@ -30,7 +30,7 @@ export async function addTransaction(
   const rows: TransactionInput[] = [row];
   if (adminFee > 0) {
     const feeCategoryId = await resolveCategoryId("cat_admin_fee");
-    if (feeCategoryId === null) return { error: unmappedError("cat_admin_fee") };
+    if (feeCategoryId === null) return { error: categoryError("cat_admin_fee") };
     rows.push({
       occurred_on: row.occurred_on,
       type: "expense",

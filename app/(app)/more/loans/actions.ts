@@ -6,7 +6,7 @@ import { supabaseServer } from "@/lib/supabaseServer";
 import { getCategories, getLoans, getPaylaterProviders } from "@/lib/data";
 import { loanMeta, loanMetaKey, type LoanMeta } from "@/lib/loans";
 import { TAGS } from "@/lib/cacheTags";
-import { getSettings, resolveCategoryId, saveSettings, unmappedError } from "@/lib/settings";
+import { ensureCategory, getSettings, resolveCategoryId, saveSettings, categoryError } from "@/lib/settings";
 
 const digits = (v: FormDataEntryValue | null) =>
   parseInt(String(v ?? "").replace(/\D/g, "") || "0", 10);
@@ -54,35 +54,6 @@ function monthRange(first: string, last: string): string[] {
     months.push(addMonths(first, i));
   }
   return months;
-}
-
-/** The expense category wallet loans book under, created the first time it is needed. */
-async function lendingCategoryId(): Promise<number | null> {
-  const existing = (await getCategories(true)).find(
-    (c) => c.kind === "expense" && c.name.trim().toLowerCase() === LENDING_CATEGORY.toLowerCase()
-  );
-  if (existing) return existing.id;
-
-  const sb = supabaseServer();
-  const { data: last } = await sb
-    .from("categories")
-    .select("sort_order")
-    .eq("kind", "expense")
-    .order("sort_order", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  const { data: created } = await sb
-    .from("categories")
-    .insert({
-      name: LENDING_CATEGORY,
-      kind: "expense",
-      sort_order: Number(last?.sort_order ?? -1) + 1,
-    })
-    .select("id")
-    .maybeSingle();
-  if (!created) return null;
-  updateTag(TAGS.categories);
-  return Number(created.id);
 }
 
 async function saveMeta(loanId: number, meta: LoanMeta | null): Promise<void> {
@@ -141,7 +112,7 @@ export async function addLoan(
   const meta: LoanMeta = { source, plan };
 
   if (source === "wallet") {
-    const categoryId = await lendingCategoryId();
+    const categoryId = await ensureCategory("expense", LENDING_CATEGORY);
     if (categoryId === null) return { error: "Could not set up the Lending category." };
     const { data: expense } = await sb
       .from("transactions")
@@ -351,7 +322,7 @@ export async function gotPaid(
 
   // Checked before the first write (ATLAS.md §11).
   const categoryId = await resolveCategoryId("cat_loan");
-  if (categoryId === null) return { error: unmappedError("cat_loan") };
+  if (categoryId === null) return { error: categoryError("cat_loan") };
 
   const loan = (await getLoans()).find((l) => l.id === loanId);
   if (!loan) return { error: "That loan no longer exists." };

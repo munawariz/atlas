@@ -23,3 +23,13 @@ export function automaticCategoryIds(
       .map((c) => c.id)
   );
 }
+
+/** The category of this kind with this name, ignoring case and stray spaces. */
+export function findByName<T extends { name: string; kind: string }>(
+  categories: T[],
+  kind: string,
+  name: string
+): T | undefined {
+  const wanted = name.trim().toLowerCase();
+  return categories.find((c) => c.kind === kind && c.name.trim().toLowerCase() === wanted);
+}

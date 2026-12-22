@@ -7,7 +7,6 @@ import {
   Coins,
   CreditCard,
   DollarSign,
-  Download,
   FileText,
   Globe,
   LineChart,
@@ -16,12 +15,8 @@ import {
   Wallet as WalletIcon,
 } from "@/components/icons";
 import PendingChevron from "@/components/PendingChevron";
-import { missingSettings } from "@/lib/settings";
-import { logout } from "./actions";
 import type { ComponentType } from "react";
 import type { IconProps } from "@/components/icons";
-
-export const dynamic = "force-dynamic";
 
 export const metadata = { title: "More · Atlas" };
 
@@ -57,12 +52,10 @@ const MANAGE: Item[] = [
   { href: "/more/loans", label: "Lending", hint: "Money other people owe you", Icon: Coins },
   { href: "/more/categories", label: "Categories", hint: "What your transactions get labelled with", Icon: FileText },
   { href: "/charts", label: "Charts", hint: "Net worth, cash flow, categories", Icon: LineChart },
-  { href: "/more/settings", label: "Settings", hint: "Categories automated actions book to", Icon: Star },
+  { href: "/more/settings", label: "Settings", hint: "Privacy, backup, log out", Icon: Star },
 ];
 
-export default async function MorePage() {
-  const missing = await missingSettings();
-
+export default function MorePage() {
   return (
     <div className="space-y-6">
       <header>
@@ -70,22 +63,6 @@ export default async function MorePage() {
           More
         </h1>
       </header>
-
-      {missing.length > 0 && (
-        <Link
-          href="/more/settings"
-          className="block rounded-[var(--radius-card)] border-l-4 border-warning-500 bg-warning-100 p-4 no-underline"
-        >
-          <div className="text-[15px] font-semibold text-ink-900">
-            {missing.length} setting{missing.length === 1 ? "" : "s"} still need a
-            category
-          </div>
-          <p className="mt-1 text-[13px] text-ink-700">
-            Automated transactions refuse until they know where to book. Open
-            Settings and press Auto-detect.
-          </p>
-        </Link>
-      )}
 
       <ItemList items={PRIMARY} />
 
@@ -95,29 +72,6 @@ export default async function MorePage() {
 
       <ItemList items={MANAGE} />
 
-      <Link
-        href="/backup"
-        className="flex items-center gap-3 rounded-[var(--radius-card)] bg-forest-800 p-4 no-underline"
-      >
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-lime-500 text-forest-800">
-          <Download size={20} />
-        </span>
-        <span className="flex-1">
-          <span className="block text-[15px] font-semibold text-white">
-            Backup snapshot
-          </span>
-          <span className="block text-[13px]" style={{ color: "var(--color-forest-200)" }}>
-            Download a year as an Excel workbook
-          </span>
-        </span>
-        <PendingChevron size={18} className="shrink-0 text-forest-300" />
-      </Link>
-
-      <form action={logout}>
-        <button type="submit" className="btn btn-outline w-full">
-          Log out
-        </button>
-      </form>
     </div>
   );
 }

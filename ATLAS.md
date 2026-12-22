@@ -232,7 +232,7 @@ can be reversed cleanly:
 | Sell crypto | `withdrawal` of the **cost basis** into wallet from `cat_crypto`, **plus** a P/L row: `income`/`cat_crypto_profit` if profit, `expense`/`cat_crypto_loss` if loss |
 | ETF top-up | `investment` from wallet → `cat_etf` (the rupiah paid; the broker's USD cash grows by rupiah ÷ rate) |
 | ETF withdraw | `withdrawal` of the USD's **rupiah cost** into wallet from `cat_etf`, **plus** `income`/`cat_etf_profit` or `expense`/`cat_etf_loss` |
-| ETF conversion fee / tax (optional, either move) | `expense` from the wallet → `cat_etf_fee` / `cat_etf_tax`, **deducted from the rupiah side**: a top-up's `investment` is the rupiah paid minus both, and only that converts; a withdrawal's charges come off its proceeds (both `optional` settings: absent from the setup banner, refused only when an amount is entered unmapped) |
+| ETF conversion fee / tax (optional, either move) | `expense` from the wallet → `cat_etf_fee` / `cat_etf_tax`, **deducted from the rupiah side**: a top-up's `investment` is the rupiah paid minus both, and only that converts; a withdrawal's charges come off its proceeds (each mapping is filled the first time an amount is entered) |
 | ETF buy / sell / dividend | **none** — USD only, inside the broker (see `lib/etf.ts`) |
 | Pay a credit card | `transfer` from a cash wallet → the card's wallet (the purchases were already booked as expenses when made) |
 | Card interest / fee (from the bill) | `expense` from the card's wallet → `cat_card_interest` / `cat_card_fee` (both `optional`) |
@@ -241,7 +241,7 @@ can be reversed cleanly:
 
 Those `cat_*` values are **`app_settings` keys, not category names**. The app never hardcodes a
 category name — it looks the id up through the settings table (§8, `lib/settings.ts`). If a key
-is unmapped the action **fails with a message** rather than inventing a category.
+is unmapped the action fills it with the key's default category first (§8).
 
 Each auto-booked row also gets a generated `description`. **These are English templates** —
 they are what the user reads in History, so they matter:
@@ -671,9 +671,8 @@ anything at runtime. All names English:
 - Installment providers `Credit Card`, `Paylater`, `Store Credit`, each with a matching
   `is_installment` expense category of the same name, linked 1:1.
 
-Because nothing is auto-created at runtime any more, **the seed must also write the
-`app_settings` mappings** — otherwise a fresh install starts fully unmapped and every automated
-feature refuses until the user visits Settings. Resolve by name here, once, at seed time:
+A missing mapping is filled on first use (§8), so seeding `app_settings` is optional. It still
+pays to write it here, so the seeded names are the ones booked to:
 
 ```sql
 insert into app_settings (key, value)
@@ -819,7 +818,7 @@ Also define:
 `app/layout.tsx` (root): load both Google fonts with `variable` + `display: "swap"`; set metadata
 (title "Atlas", manifest, apple-web-app capable, icon set) and `viewport`
 (`themeColor: "#0b0e14"`, `maximumScale: 1`, `userScalable: false`, `viewportFit: "cover"`).
-Inject a tiny **blocking inline script** that reads `localStorage.ft_hide_amounts` and adds
+Inject the tiny **blocking inline script** `BOOT_SCRIPT` (`lib/preferences.ts`), which adds
 `amounts-hidden` to `<html>` before paint (no flash). Render `.bg-atmosphere`, `.bg-grain`,
 children, and `<RegisterSW />`.
 
@@ -955,9 +954,10 @@ export const WALLET_SETTINGS = [
 ];
 ```
 
-Note what is **absent**: there is no `default` name and no `match` hint. Those were the
-hardcoding. A key is either mapped to a real category id or it is unmapped — there is no third
-state where the app guesses.
+Each category key also carries a default `name`, used only while the key has no mapping.
+Wallet keys (`wallet_stock`, `wallet_bond`, `wallet_crypto`, `wallet_etf`) hold the wallet each
+trade form **used last**: written after a successful trade, preselected next time. No page edits
+either set.
 
 #### API
 
@@ -969,59 +969,20 @@ getSetting(key): Promise<string | null>
 mappedCategoryId(settings, cats, key): number | null
 mappedWalletId(settings, wallets, key): number | null
 
-// Write path — used inside server actions. NEVER creates a category.
-resolveCategoryId(key): Promise<number | null>
-
-// Which required keys are still unmapped. Drives the setup banner.
-missingSettings(): Promise<{ key: string; label: string; kind: string }[]>
+// Write path — used inside server actions.
+resolveCategoryId(key): Promise<number | null>       // fills a missing mapping
+ensureCategory(kind, name): Promise<number | null>   // reuse by name and kind, else create
+rememberWallet(key, walletId): Promise<void>         // never fails the trade
 ```
 
-`resolveCategoryId(key)` reads the mapped id and verifies the category still exists (a stale id
-from a deleted category counts as unmapped). It returns `null` rather than inventing anything.
+`resolveCategoryId(key)` returns an existing mapping untouched. When the key is unmapped, or its
+id points at a deleted category, it reuses the category with the key's default name and kind
+(ignoring case) or creates it, saves the mapping and returns it. It returns `null` only when the
+database refuses; the action then writes **nothing** (`categoryError(key)`). Mapped categories
+show under "Automatic" on the Categories page.
 
-#### Unmapped is a real, handled state
-
-Every caller must handle `null`. Two patterns, both required:
-
-1. **Actions refuse and explain.** A stock sale with `cat_stock` unmapped returns
-   `{ error: "No category is mapped for \"Stock holding\". Set it in More → Settings." }` and
-   writes **nothing** — no partial ledger rows, no orphaned trade.
-2. **Read paths degrade quietly.** `mappedCategoryId` returning `null` means the dashboard skips
-   the loan auto-budget row and the cashflow page omits that line. No crash, no placeholder.
-
-#### First-run setup, not silent creation
-
-Because nothing is auto-created, a fresh install needs one setup pass. Provide it as a
-**guided flow on `/more/settings`**, plus a dismissible banner on `/dashboard` whenever
-`missingSettings()` is non-empty, linking to it.
-
-The settings page offers an **"Auto-detect"** button. This is the *only* place name-matching is
-allowed, it runs **interactively**, and it never writes without the user confirming the result:
-
-```ts
-// lib/settings.ts — used ONLY by the interactive Auto-detect button.
-// Ordered candidates; first case-insensitive exact match on a category of the right kind wins.
-export const DETECT_HINTS: Record<string, string[]> = {
-  cat_loan:           ["Loan Repayment", "Loan Collection", "Hutang"],
-  cat_stock:          ["Stock", "Stocks", "Saham"],
-  cat_stock_profit:   ["Trading Profit", "Trading", "Realized Gain"],
-  cat_stock_loss:     ["Realized Loss", "Cut Loss", "Trading Loss"],
-  cat_stock_dividend: ["Dividend", "Dividends", "Dividen"],
-  cat_bond:           ["Bonds", "Bond", "Obligasi"],
-  cat_bond_coupon:    ["Bond Coupon", "Coupon", "Kupon"],
-  cat_forex:          ["Forex", "FX", "Foreign Currency"],
-  cat_forex_profit:   ["Forex Profit", "FX Profit"],
-  cat_forex_loss:     ["Forex Loss", "FX Loss"],
-  cat_crypto:         ["Crypto", "Cryptocurrency", "Kripto"],
-  cat_crypto_profit:  ["Crypto Profit", "Crypto Gain"],
-  cat_crypto_loss:    ["Crypto Loss"],
-};
-```
-
-Auto-detect fills the `<select>`s in the form; the user reviews and presses Save. Anything it
-could not match stays blank for manual choice. Including legacy Indonesian names here is
-deliberate — it is what lets an existing database adopt the new build without duplicates
-(see §18) — and it costs nothing, because these strings are never consulted at runtime.
+Read paths never create: `mappedCategoryId` returning `null` means the dashboard skips the loan
+auto-budget row and the cashflow page omits that line.
 
 `saveSettings` currently filters out empty values, which makes a mapping impossible to *clear*.
 Fix that: write every submitted key, deleting the row when the value is blank.
@@ -1197,8 +1158,8 @@ shadow. Active tabs get a green pill background + green label. Inline SVG icons.
   tap-to-pick. **All day math in UTC** (`Date.UTC`) so it never drifts across timezones.
 
 ### 9.4 `PrivacyToggle.tsx` (client)
-Eye / eye-off button that toggles `amounts-hidden` on `<html>` and persists to
-`localStorage.ft_hide_amounts`. Pairs with the CSS in §6 and the no-flash script in the root
+Eye / eye-off button that toggles `amounts-hidden` on `<html>` for the session
+(`sessionStorage.ft_hide_amounts`). Whether the app opens masked is `localStorage.ft_hide_on_open`. Pairs with the CSS in §6 and the no-flash script in the root
 layout. Any page that should be maskable wraps its content in `.privacy-scope`, and each masked
 number carries `tabular-nums` plus optionally `priv-left` / `priv-center`.
 
@@ -1480,8 +1441,7 @@ Finally a month-grouped history log: Buy / Sell / **Spent** (spend rows show cat
 A settings list: Expected cashflow, then two collapsible groups —
 **Accounts** (Wallets · Credit cards) and **Investment** (Stocks · Bonds ·
 Crypto · ETF · Forex), each summary listing what it holds — then Budgets · My Installment ·
-Lending · Categories · Charts · Settings, then a Backup snapshot card and a Log
-out form.
+Lending · Categories · Charts · Settings. Backup snapshot and Log out live in Settings.
 
 ### `/more/budgets`
 Month-scoped, tabbed by kind (Expense / Income / Saving). Header card shows **Expected cashflow /mo**
@@ -1609,19 +1569,9 @@ Lending does not count in net worth (wallets only): a wallet loan lowers it unti
 year snapshot's tracked total does add money owed to you.
 
 ### `/more/settings`
-Two sections of `<select>`s — automated transaction categories (from `CATEGORY_SETTINGS`, each
-filtered to its declared `kind`) and default wallets — upserted into `app_settings`.
-
-Every `<select>` includes a blank `— not set —` option, and **blank must be saveable** so a
-mapping can be cleared. Unmapped rows are visually flagged (amber left border + "Not set" chip)
-so the page doubles as the setup checklist.
-
-An **Auto-detect** button runs `DETECT_HINTS` (§8) against the existing categories and fills the
-form **without saving** — the user reviews and presses Save. It reports what it matched and what
-it could not, e.g. *"Matched 8 of 10. Stock realized profit and Bond coupon need a manual pick."*
-
-This page is the app's only setup surface, so it must be reachable from the dashboard banner
-described in §8, not just buried under More.
+Top to bottom: **Privacy** ("Hide amounts on open", off by default), **Data** (the Backup snapshot
+card) and **Account** (Log out). Preferences are per device (`lib/preferences.ts`); nothing here
+touches the database. There is no separate account page.
 
 ### `/backup` + `/snapshot`
 `/backup` lists years with data (always including the current year) linking to
@@ -1649,9 +1599,9 @@ const monthDate = (v) => { const m = /^(\d{4}-\d{2})(?:-\d{2})?$/.exec(String(v 
 
 Rules:
 - **No action may contain a category name.** Call `resolveCategoryId("cat_stock")` and handle
-  `null` by returning an error — never fall back to a literal, never create a category.
+  `null` by returning an error — never fall back to a literal.
 - **Check every required mapping before the first write.** These actions insert several rows
-  (cost-basis withdrawal + P/L row + trade row); discovering an unmapped category halfway through
+  (cost-basis withdrawal + P/L row + trade row); discovering a failed category halfway through
   leaves a half-booked trade. Resolve everything up front, bail if anything is `null`, then write.
 - Every action ends with the `revalidatePath()` calls for **every** page its data feeds
   (e.g. a stock trade revalidates `/stocks`, `/dashboard`, `/history`).
@@ -1731,7 +1681,7 @@ so a TLS reverse proxy must sit in front.
 13. Delete of an archived category is safe **by FK design** — verify `archived` first, then let
     `on delete set null` / `cascade` do the rest.
 14. **A category name in application code is a bug.** Names live in exactly two places: the seed
-    (proposing starting data) and `DETECT_HINTS` (an interactive one-time matcher). Anywhere else
+    and `CATEGORY_SETTINGS` (the default used while a key is unmapped). Anywhere else
     — an action, a page, a migration — it will one day create a duplicate category against a
     database that named things differently, silently splitting history in two.
 15. **The opening month is data, not a constant.** Hardcoding it means an adopted database either
@@ -1798,13 +1748,10 @@ so a TLS reverse proxy must sit in front.
       and for `id-ID` — the only permitted hits are inside Appendix A itself and the `LOCALE`
       constant. Compact amounts read `K`/`M`/`B`, never `rb`/`jt`.
 - [ ] **No hardcoded category names.** Grep `app/` and `lib/` for every seeded category name; the
-      only hits allowed are `supabase/seed.sql` and `DETECT_HINTS`. Zero hits in any action, page,
+      only hits allowed are `supabase/seed.sql` and `CATEGORY_SETTINGS`. Zero hits in any action, page,
       or migration.
-- [ ] With `app_settings` emptied, every automated feature (stock trade, dividend, bond coupon,
-      crypto trade, loan collection, forex convert) **fails with a readable message and writes
-      nothing** — no partial ledger rows, no new categories. The dashboard shows the setup banner.
-- [ ] Auto-detect against a database whose categories use different names maps them correctly and
-      creates **no** new categories.
+- [ ] With a key unmapped, its action reuses the same-named category or creates exactly one, saves
+      the mapping, and books. An existing mapping is never changed.
 - [ ] The opening month is read from `app_settings`, never a literal.
 - [ ] **Adoption test (§18):** run the migration against a *copy* of the existing production
       database, then confirm net worth matches the old instance exactly for both today and a
@@ -1834,8 +1781,8 @@ This is a hard requirement, not a nice-to-have, and it is why §8 forbids hardco
 | Risk | Mitigation |
 |---|---|
 | Schema drift | The migration is `if not exists` throughout — running it on a populated DB adds only what's missing and alters no data. |
-| Duplicate categories | Nothing is auto-created. Unmapped keys refuse loudly instead of inventing a category. |
-| Existing names in another language | `DETECT_HINTS` includes legacy names, so Auto-detect maps `Hutang` → `cat_loan` and the user keeps their history intact. |
+| Duplicate categories | Mappings are by id and never overwritten. A missing one reuses a same-named category before creating. |
+| Existing names in another language | Existing mappings keep pointing at them. Set `app_settings` rows before first use if a database has none. |
 | Wrong opening month | `opening_month` is backfilled from `min(wallet_balances.month)`. |
 | Stale balances | The migration truncates and rebuilds `monthly_wallet_delta` from the real transaction table at the end. |
 | Seed clobbering live data | The seed is never run on an adopted DB; every statement in it is `on conflict do nothing` regardless. |
@@ -1849,8 +1796,8 @@ npm run migrate                # idempotent — adds missing tables/columns/trig
 npm run dev
 ```
 
-Then, once, in the app: **More → Settings → Auto-detect → review → Save**. Confirm the dashboard
-banner disappears. That is the entire adoption process.
+Categories automated actions need are mapped on first use; to point one at an existing,
+differently named category, write its `app_settings` row first.
 
 ### 18.3 Verify before trusting it
 
@@ -1888,8 +1835,7 @@ default and the appendix exists so the option is a lookup rather than a rewrite.
 To switch: set `LOCALE = "id-ID"` in `lib/format.ts`, then substitute the terms below in
 `supabase/seed.sql` (§4.2), the auto-transaction description templates (§3.5), and the UI copy.
 
-`CATEGORY_SETTINGS` needs no change — it carries no names. `DETECT_HINTS` already lists the
-Indonesian variants, so it works in both directions and should be left alone.
+Existing mappings are by id, so they need no change when names are in another language.
 
 **Category names**
 

@@ -3,7 +3,7 @@
 import { revalidatePath, updateTag } from "next/cache";
 import { supabaseServer } from "@/lib/supabaseServer";
 import { TAGS } from "@/lib/cacheTags";
-import { getSettings, mappedWalletId, resolveCategoryId, unmappedError } from "@/lib/settings";
+import { getSettings, mappedWalletId, rememberWallet, resolveCategoryId, categoryError } from "@/lib/settings";
 import { getWallets } from "@/lib/data";
 import { getBondTrades } from "@/lib/bonds";
 import { todayISO } from "@/lib/format";
@@ -81,7 +81,7 @@ async function bookBondTrade(input: {
   const unitCount = side === "coupon" ? 0 : input.units;
   const key = side === "coupon" ? "cat_bond_coupon" : "cat_bond";
   const categoryId = await resolveCategoryId(key);
-  if (categoryId === null) return { error: unmappedError(key) };
+  if (categoryId === null) return { error: categoryError(key) };
 
   const sb = supabaseServer();
 
@@ -169,6 +169,7 @@ export async function recordBondTrade(
     walletId,
   });
   if (booked.error) return { error: booked.error };
+  await rememberWallet("wallet_bond", walletId);
 
   // A new bond may arrive with its coupon schedule and maturity (all optional).
   if (side === "buy") {
@@ -294,10 +295,10 @@ export async function confirmBondCoupon(
     trades.find((t) => t.name === name && t.wallet_id !== null)?.wallet_id ??
     null;
   if (!walletId) {
-    return { error: "No wallet to book it into. Set a default bond wallet, or record it from Add." };
+    return { error: "No wallet to book it into. Record this coupon from Add instead." };
   }
   if (!(await resolveCategoryId("cat_bond_coupon"))) {
-    return { error: unmappedError("cat_bond_coupon") };
+    return { error: categoryError("cat_bond_coupon") };
   }
 
   const moved = await advanceCoupon(name, due);

@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { Figtree, DM_Mono } from "next/font/google";
 import RegisterSW from "@/components/RegisterSW";
+import { BOOT_SCRIPT } from "@/lib/preferences";
 import "./globals.css";
 
 // Substituted fonts, per the design system's own notice: no binaries were supplied with the
@@ -51,17 +52,14 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 };
 
-// Blocking inline script: applies the privacy class before first paint so masked amounts
-// never flash their real value on reload.
-const NO_FLASH_PRIVACY = `try{if(localStorage.getItem("ft_hide_amounts")==="1")document.documentElement.classList.add("amounts-hidden")}catch(e){}`;
-
 export default function RootLayout({
   children,
 }: Readonly<{ children: ReactNode }>) {
   return (
-    <html lang="en" className={`${figtree.variable} ${dmMono.variable}`}>
+    <html lang="en" suppressHydrationWarning className={`${figtree.variable} ${dmMono.variable}`}>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: NO_FLASH_PRIVACY }} />
+        {/* Blocking on purpose: masked amounts never flash their real value. */}
+        <script dangerouslySetInnerHTML={{ __html: BOOT_SCRIPT }} />
       </head>
       <body>
         {children}

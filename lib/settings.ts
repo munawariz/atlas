@@ -1,9 +1,10 @@
 import "server-only";
 
 import { cache } from "react";
-import { unstable_cache } from "next/cache";
+import { unstable_cache, updateTag } from "next/cache";
 import { supabaseServer, isMissingTable } from "./supabaseServer";
 import { TAGS } from "./cacheTags";
+import { findByName } from "./automaticCategories";
 import { getCategories, getWallets } from "./data";
 import type { Category, CategoryKind, Wallet } from "./types";
 
@@ -12,216 +13,44 @@ import type { Category, CategoryKind, Wallet } from "./types";
  *
  * NO CATEGORY NAME MAY APPEAR ANYWHERE ELSE IN THE CODEBASE (ATLAS.md §14.14) — not in an
  * action, not in a page, not in a migration. Everything resolves through `app_settings` by id.
- * A name in application code will one day create a duplicate category against a database that
- * named things differently, silently splitting history in two.
- *
- * Note what is absent below: no `default` name, no `match` hint. A key is either mapped to a
- * real category id or it is unmapped. There is no third state where the app guesses.
+ * The names below are used once, for a key with no mapping: a category of that name and kind
+ * is reused, otherwise created. An existing mapping is never changed.
  */
 
 export interface CategorySetting {
   key: string;
   label: string;
   kind: CategoryKind;
-  help: string;
-  /** Needed only when the user enters the amount it books, so it never raises the setup banner. */
-  optional?: boolean;
+  /** Used only when the key is unmapped: the category to reuse, or create, on first use. */
+  name: string;
 }
 
 export const CATEGORY_SETTINGS: CategorySetting[] = [
-  {
-    key: "cat_loan",
-    label: "Loan collection",
-    kind: "income",
-    help: "Income booked when you collect a month of a loan someone owes you.",
-  },
-  {
-    key: "cat_stock",
-    label: "Stock holding",
-    kind: "investment",
-    help: "The bucket your stock purchases move money into.",
-  },
-  {
-    key: "cat_stock_profit",
-    label: "Stock realized profit",
-    kind: "income",
-    help: "Income booked when you sell a stock above its average cost.",
-  },
-  {
-    key: "cat_stock_loss",
-    label: "Stock realized loss",
-    kind: "expense",
-    help: "Expense booked when you sell a stock below its average cost.",
-  },
-  {
-    key: "cat_stock_dividend",
-    label: "Stock dividend",
-    kind: "income",
-    help: "Income booked when you log a dividend.",
-  },
-  {
-    key: "cat_bond",
-    label: "Bond holding",
-    kind: "investment",
-    help: "The bucket your bond principal moves into.",
-  },
-  {
-    key: "cat_bond_coupon",
-    label: "Bond coupon",
-    kind: "income",
-    help: "Income booked when a bond pays a coupon.",
-  },
-  {
-    key: "cat_forex",
-    label: "Forex holding",
-    kind: "investment",
-    help: "The bucket your foreign-currency purchases move money into.",
-  },
-  {
-    key: "cat_forex_profit",
-    label: "Forex realized profit",
-    kind: "income",
-    help: "Income booked when you sell foreign currency above its average cost.",
-  },
-  {
-    key: "cat_forex_loss",
-    label: "Forex realized loss",
-    kind: "expense",
-    help: "Expense booked when you sell foreign currency below its average cost.",
-  },
-  {
-    key: "cat_crypto",
-    label: "Crypto holding",
-    kind: "investment",
-    help: "The bucket your coin purchases move money into.",
-  },
-  {
-    key: "cat_crypto_profit",
-    label: "Crypto realized profit",
-    kind: "income",
-    help: "Income booked when you sell a coin above its average cost.",
-  },
-  {
-    key: "cat_crypto_loss",
-    label: "Crypto realized loss",
-    kind: "expense",
-    help: "Expense booked when you sell a coin below its average cost.",
-  },
-  {
-    key: "cat_etf",
-    label: "ETF holding",
-    kind: "investment",
-    help: "The bucket a broker top-up moves rupiah into. Buys, sells and dividends stay in USD.",
-  },
-  {
-    key: "cat_etf_profit",
-    label: "ETF realized profit",
-    kind: "income",
-    help: "Income booked when USD withdrawn from a broker is worth more rupiah than it cost.",
-  },
-  {
-    key: "cat_etf_loss",
-    label: "ETF realized loss",
-    kind: "expense",
-    help: "Expense booked when USD withdrawn from a broker is worth less rupiah than it cost.",
-  },
-  {
-    key: "cat_etf_fee",
-    label: "ETF conversion fee",
-    kind: "expense",
-    help: "Expense booked when a broker top-up or withdrawal carries a conversion fee.",
-    optional: true,
-  },
-  {
-    key: "cat_etf_tax",
-    label: "ETF tax",
-    kind: "expense",
-    help: "Expense booked when a broker top-up or withdrawal carries tax.",
-    optional: true,
-  },
-  {
-    key: "cat_admin_fee",
-    label: "Transfer admin fee",
-    kind: "expense",
-    help: "Expense booked when a transfer includes an admin fee.",
-  },
-  {
-    key: "cat_card_interest",
-    label: "Credit card interest",
-    kind: "expense",
-    help: "Expense charged to a card when you record the interest on its bill.",
-    optional: true,
-  },
-  {
-    key: "cat_card_fee",
-    label: "Credit card fee",
-    kind: "expense",
-    help: "Expense charged to a card when you record a late, annual or other fee on its bill.",
-    optional: true,
-  },
+  { key: "cat_loan", label: "Loan collection", kind: "income", name: "Loan Repayment" },
+  { key: "cat_stock", label: "Stock holding", kind: "investment", name: "Stock" },
+  { key: "cat_stock_profit", label: "Stock realized profit", kind: "income", name: "Trading Profit" },
+  { key: "cat_stock_loss", label: "Stock realized loss", kind: "expense", name: "Realized Loss" },
+  { key: "cat_stock_dividend", label: "Stock dividend", kind: "income", name: "Dividend" },
+  { key: "cat_bond", label: "Bond holding", kind: "investment", name: "Bonds" },
+  { key: "cat_bond_coupon", label: "Bond coupon", kind: "income", name: "Bond Coupon" },
+  { key: "cat_forex", label: "Forex holding", kind: "investment", name: "Forex" },
+  { key: "cat_forex_profit", label: "Forex realized profit", kind: "income", name: "Forex Profit" },
+  { key: "cat_forex_loss", label: "Forex realized loss", kind: "expense", name: "Forex Loss" },
+  { key: "cat_crypto", label: "Crypto holding", kind: "investment", name: "Crypto" },
+  { key: "cat_crypto_profit", label: "Crypto realized profit", kind: "income", name: "Crypto Profit" },
+  { key: "cat_crypto_loss", label: "Crypto realized loss", kind: "expense", name: "Crypto Loss" },
+  { key: "cat_etf", label: "ETF holding", kind: "investment", name: "ETF" },
+  { key: "cat_etf_profit", label: "ETF realized profit", kind: "income", name: "ETF Profit" },
+  { key: "cat_etf_loss", label: "ETF realized loss", kind: "expense", name: "ETF Loss" },
+  { key: "cat_etf_fee", label: "ETF conversion fee", kind: "expense", name: "ETF Fee" },
+  { key: "cat_etf_tax", label: "ETF tax", kind: "expense", name: "Tax" },
+  { key: "cat_admin_fee", label: "Transfer admin fee", kind: "expense", name: "Admin Fee" },
+  { key: "cat_card_interest", label: "Credit card interest", kind: "expense", name: "Card Interest" },
+  { key: "cat_card_fee", label: "Credit card fee", kind: "expense", name: "Card Fee" },
 ];
 
-export interface WalletSetting {
-  key: string;
-  label: string;
-  help: string;
-}
-
-export const WALLET_SETTINGS: WalletSetting[] = [
-  {
-    key: "wallet_stock",
-    label: "Default stock wallet",
-    help: "Pre-selected on the stock trade form.",
-  },
-  {
-    key: "wallet_bond",
-    label: "Default bond wallet",
-    help: "Pre-selected on the bond trade form.",
-  },
-  {
-    key: "wallet_crypto",
-    label: "Default crypto wallet",
-    help: "Pre-selected on the crypto trade form.",
-  },
-  {
-    key: "wallet_etf",
-    label: "Default ETF top-up wallet",
-    help: "Pre-selected when topping up or withdrawing from a broker.",
-  },
-];
-
-/**
- * Ordered candidate names per key. The FIRST case-insensitive exact match on a category of the
- * right kind wins.
- *
- * This is the ONLY place name-matching is allowed, it runs interactively from the Auto-detect
- * button, and it never writes without the user confirming. The legacy Indonesian names are
- * deliberate — they are what lets an existing database adopt this build without duplicates
- * (ATLAS.md §18) — and they cost nothing, because these strings are never consulted at runtime.
- */
-export const DETECT_HINTS: Record<string, string[]> = {
-  cat_loan: ["Loan Repayment", "Loan Collection", "Hutang"],
-  cat_stock: ["Stock", "Stocks", "Saham"],
-  cat_stock_profit: ["Trading Profit", "Trading", "Realized Gain"],
-  cat_stock_loss: ["Realized Loss", "Cut Loss", "Trading Loss"],
-  cat_stock_dividend: ["Dividend", "Dividends", "Dividen"],
-  cat_bond: ["Bonds", "Bond", "Obligasi"],
-  cat_bond_coupon: ["Bond Coupon", "Coupon", "Kupon"],
-  cat_forex: ["Forex", "FX", "Foreign Currency"],
-  cat_forex_profit: ["Forex Profit", "FX Profit"],
-  cat_forex_loss: ["Forex Loss", "FX Loss"],
-  cat_crypto: ["Crypto", "Cryptocurrency", "Kripto"],
-  cat_crypto_profit: ["Crypto Profit", "Crypto Gain"],
-  cat_crypto_loss: ["Crypto Loss"],
-  cat_etf: ["ETF", "ETFs", "US ETF"],
-  cat_etf_profit: ["ETF Profit", "ETF Gain"],
-  cat_etf_loss: ["ETF Loss"],
-  cat_etf_fee: ["ETF Fee", "Conversion Fee", "Broker Fee"],
-  cat_etf_tax: ["Tax", "Taxes", "Pajak"],
-  cat_admin_fee: ["Admin Fee", "Bank Fee", "Biaya Admin", "Admin"],
-  cat_card_interest: ["Card Interest", "Credit Card Interest", "Interest", "Bunga Kartu Kredit", "Bunga"],
-  cat_card_fee: ["Card Fee", "Credit Card Fee", "Late Fee", "Annual Fee", "Denda", "Iuran Tahunan"],
-};
+/** Where each trade form remembers the wallet it last used. */
+export type WalletKey = "wallet_stock" | "wallet_bond" | "wallet_crypto" | "wallet_etf";
 
 // =============================================================================
 // Read
@@ -292,46 +121,79 @@ export function mappedWalletId(
 }
 
 /**
- * Write path — used inside server actions. NEVER creates a category.
- *
- * Returns null rather than inventing anything, so the caller can refuse with a readable
- * message and write nothing at all.
+ * The expense/income/investment category of this kind and name, reused if it exists and
+ * created at the end of its tab if it doesn't. Server actions only (it flushes a cache tag).
+ * Reads the table directly, so a category made earlier in the same request is found.
+ */
+export async function ensureCategory(
+  kind: CategoryKind,
+  name: string
+): Promise<number | null> {
+  const sb = supabaseServer();
+  const { data, error } = await sb
+    .from("categories")
+    .select("id, name, kind, sort_order")
+    .eq("kind", kind);
+  if (error) return null;
+  const rows = (data ?? []) as Pick<Category, "id" | "name" | "kind" | "sort_order">[];
+
+  const existing = findByName(rows, kind, name);
+  if (existing) return Number(existing.id);
+
+  const { data: created } = await sb
+    .from("categories")
+    .insert({
+      name,
+      kind,
+      sort_order: Math.max(-1, ...rows.map((c) => Number(c.sort_order))) + 1,
+    })
+    .select("id")
+    .maybeSingle();
+  if (!created) return null;
+  updateTag(TAGS.categories);
+  return Number(created.id);
+}
+
+/**
+ * Write path — used inside server actions. An existing mapping is returned untouched; a
+ * missing one is filled with the key's default category and saved, so the action goes ahead.
+ * Null only when the database refused, and the caller then writes nothing.
  */
 export async function resolveCategoryId(key: string): Promise<number | null> {
   const [settings, categories] = await Promise.all([
     getSettings(),
     getCategories(true),
   ]);
-  return mappedCategoryId(settings, categories, key);
+  const mapped = mappedCategoryId(settings, categories, key);
+  if (mapped !== null) return mapped;
+
+  const setting = CATEGORY_SETTINGS.find((s) => s.key === key);
+  if (!setting) return null;
+  const id = await ensureCategory(setting.kind, setting.name);
+  if (id === null) return null;
+  await remember(key, id);
+  return id;
 }
 
-export async function resolveWalletId(key: string): Promise<number | null> {
-  const [settings, wallets] = await Promise.all([
-    getSettings(),
-    getWallets(true),
-  ]);
-  return mappedWalletId(settings, wallets, key);
+/** Keep the wallet a trade was just booked with, to preselect it next time. */
+export async function rememberWallet(key: WalletKey, walletId: number): Promise<void> {
+  await remember(key, walletId);
 }
 
-/** The standard refusal copy. Every automated action uses this, so the wording never drifts. */
-export function unmappedError(key: string): string {
+/** A convenience write: it must never fail the action it rides along with. */
+async function remember(key: string, id: number): Promise<void> {
+  try {
+    await saveSettings({ [key]: String(id) });
+    updateTag(TAGS.appSettings);
+  } catch (error) {
+    console.error(`Could not save the ${key} setting`, error);
+  }
+}
+
+/** The standard refusal copy, for when a category could be neither found nor created. */
+export function categoryError(key: string): string {
   const label = CATEGORY_SETTINGS.find((s) => s.key === key)?.label ?? key;
-  return `No category is mapped for "${label}". Set it in More → Settings.`;
-}
-
-/** Which required keys are still unmapped. Drives the dashboard setup banner. */
-export async function missingSettings(): Promise<
-  { key: string; label: string; kind: string }[]
-> {
-  const [settings, categories] = await Promise.all([
-    getSettings(),
-    getCategories(true),
-  ]);
-  return CATEGORY_SETTINGS.filter(
-    (setting) =>
-      !setting.optional &&
-      mappedCategoryId(settings, categories, setting.key) === null
-  ).map(({ key, label, kind }) => ({ key, label, kind }));
+  return `Could not set up the category for "${label}". Nothing was saved, try again.`;
 }
 
 // =============================================================================
@@ -369,37 +231,4 @@ export async function saveSettings(
     const { error } = await sb.from("app_settings").delete().in("key", deletes);
     if (error) throw new Error(error.message);
   }
-}
-
-/**
- * Run DETECT_HINTS against the existing categories.
- *
- * Returns proposals only — the Settings page fills its selects with these and the user presses
- * Save. Nothing is written here, and no category is ever created.
- */
-export async function autoDetectSettings(): Promise<{
-  matched: Record<string, number>;
-  unmatched: string[];
-}> {
-  const categories = await getCategories(true);
-  const matched: Record<string, number> = {};
-  const unmatched: string[] = [];
-
-  for (const setting of CATEGORY_SETTINGS) {
-    const candidates = DETECT_HINTS[setting.key] ?? [];
-    const hit = candidates
-      .map((name) =>
-        categories.find(
-          (c) =>
-            c.kind === setting.kind &&
-            c.name.toLowerCase() === name.toLowerCase()
-        )
-      )
-      .find(Boolean);
-
-    if (hit) matched[setting.key] = hit.id;
-    else unmatched.push(setting.label);
-  }
-
-  return { matched, unmatched };
 }

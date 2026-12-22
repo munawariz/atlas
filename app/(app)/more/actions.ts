@@ -6,7 +6,6 @@ import { cookies } from "next/headers";
 import { supabaseServer } from "@/lib/supabaseServer";
 import { SESSION_COOKIE } from "@/lib/auth";
 import { ALL_TAGS, TAGS } from "@/lib/cacheTags";
-import { saveSettings } from "@/lib/settings";
 import { ADJUSTMENT_NOTE } from "@/lib/adjustment";
 import { currentMonthKey, deriveWalletBalances, getOpeningMonth, monthKeyOf } from "@/lib/data";
 import { todayISO } from "@/lib/format";
@@ -665,49 +664,6 @@ export async function toggleProviderArchived(
 
 export async function reorderProviders(activeIds: number[]): Promise<ManageState> {
   return reorderActive("paylater_providers", TAGS.paylaterProviders, activeIds);
-}
-
-// =============================================================================
-// Settings
-// =============================================================================
-
-export interface SettingsState {
-  ok?: boolean;
-  error?: string;
-  nonce?: number;
-}
-
-export async function saveAppSettings(
-  _prev: SettingsState,
-  formData: FormData
-): Promise<SettingsState> {
-  const entries: Record<string, string> = {};
-  for (const [key, value] of formData.entries()) {
-    // Only the mapping keys — never `opening_month`, which the app owns.
-    if (key.startsWith("cat_") || key.startsWith("wallet_")) {
-      entries[key] = String(value ?? "");
-    }
-  }
-
-  try {
-    await saveSettings(entries);
-  } catch (error) {
-    return { error: error instanceof Error ? error.message : "Could not save." };
-  }
-
-  updateTag(TAGS.appSettings);
-  revalidatePath("/more/settings");
-  revalidatePath("/dashboard");
-  revalidatePath("/stocks");
-  revalidatePath("/bonds");
-  revalidatePath("/crypto");
-  revalidatePath("/etf");
-  revalidatePath("/more/cards");
-  revalidatePath("/more/forex");
-  revalidatePath("/more/loans");
-  revalidatePath("/more/cashflow");
-
-  return { ok: true, nonce: Date.now() };
 }
 
 // =============================================================================

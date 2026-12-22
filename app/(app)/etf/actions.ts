@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { supabaseServer } from "@/lib/supabaseServer";
-import { resolveCategoryId, unmappedError } from "@/lib/settings";
+import { rememberWallet, resolveCategoryId, categoryError } from "@/lib/settings";
 import {
   CENT,
   DUST,
@@ -171,12 +171,12 @@ export async function recordEtfMove(
   if (!broker) return { error: "That broker no longer exists." };
 
   const etfCategoryId = await resolveCategoryId("cat_etf");
-  if (etfCategoryId === null) return { error: unmappedError("cat_etf") };
+  if (etfCategoryId === null) return { error: categoryError("cat_etf") };
 
   const feeCategoryId = fee > 0 ? await resolveCategoryId("cat_etf_fee") : null;
-  if (fee > 0 && feeCategoryId === null) return { error: unmappedError("cat_etf_fee") };
+  if (fee > 0 && feeCategoryId === null) return { error: categoryError("cat_etf_fee") };
   const taxCategoryId = tax > 0 ? await resolveCategoryId("cat_etf_tax") : null;
-  if (tax > 0 && taxCategoryId === null) return { error: unmappedError("cat_etf_tax") };
+  if (tax > 0 && taxCategoryId === null) return { error: categoryError("cat_etf_tax") };
 
   const sb = supabaseServer();
   const what = `${side === "topup" ? "Top up" : "Withdraw"} ${broker}`;
@@ -239,6 +239,7 @@ export async function recordEtfMove(
     });
     if (error) return { error: error.message };
 
+    await rememberWallet("wallet_etf", walletId);
     revalidateEtf();
     return { ok: true, nonce: Date.now() };
   }
@@ -255,7 +256,7 @@ export async function recordEtfMove(
   const plKey = realizedPl >= 0 ? "cat_etf_profit" : "cat_etf_loss";
   const plCategoryId = realizedPl === 0 ? null : await resolveCategoryId(plKey);
   if (realizedPl !== 0 && plCategoryId === null) {
-    return { error: unmappedError(plKey) };
+    return { error: categoryError(plKey) };
   }
 
   // Cost basis comes back out of the bucket. It can be zero — withdrawing cash that came only
@@ -307,6 +308,7 @@ export async function recordEtfMove(
   });
   if (error) return { error: error.message };
 
+  await rememberWallet("wallet_etf", walletId);
   revalidateEtf();
   return { ok: true, nonce: Date.now() };
 }

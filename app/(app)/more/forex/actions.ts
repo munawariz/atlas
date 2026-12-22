@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { supabaseServer } from "@/lib/supabaseServer";
-import { resolveCategoryId, unmappedError } from "@/lib/settings";
+import { resolveCategoryId, categoryError } from "@/lib/settings";
 import { forexAvgCost, getForexTransactions } from "@/lib/forex";
 
 const digits = (v: FormDataEntryValue | null) =>
@@ -125,7 +125,7 @@ export async function convertForex(
   if (!walletId) return { error: "Choose a wallet." };
 
   const forexCategoryId = await resolveCategoryId("cat_forex");
-  if (forexCategoryId === null) return { error: unmappedError("cat_forex") };
+  if (forexCategoryId === null) return { error: categoryError("cat_forex") };
 
   const sb = supabaseServer();
   const { data: account } = await sb
@@ -185,7 +185,7 @@ export async function convertForex(
   const plKey = realizedPl >= 0 ? "cat_forex_profit" : "cat_forex_loss";
   const plCategoryId = realizedPl === 0 ? null : await resolveCategoryId(plKey);
   if (realizedPl !== 0 && plCategoryId === null) {
-    return { error: unmappedError(plKey) };
+    return { error: categoryError(plKey) };
   }
 
   const { data: costRow } = await sb

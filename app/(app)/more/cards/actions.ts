@@ -6,7 +6,7 @@ import { TAGS } from "@/lib/cacheTags";
 import { getCardBook, getCreditCards, pendingEstimates } from "@/lib/creditCards";
 import { currentMonthKey, deriveWalletBalances, getCategories, getWallets } from "@/lib/data";
 import { todayISO } from "@/lib/format";
-import { getSettings, mappedCategoryId, resolveCategoryId, unmappedError } from "@/lib/settings";
+import { getSettings, mappedCategoryId, resolveCategoryId, categoryError } from "@/lib/settings";
 import { bookAdjustment } from "../actions";
 
 // Local helpers — three lines each, kept per action file by design (ATLAS.md §11).
@@ -261,7 +261,7 @@ export async function chargeCreditCard(
 
   const key = kind === "fee" ? "cat_card_fee" : "cat_card_interest";
   const categoryId = await resolveCategoryId(key);
-  if (categoryId === null) return { error: unmappedError(key) };
+  if (categoryId === null) return { error: categoryError(key) };
 
   const { error } = await supabaseServer().from("transactions").insert({
     occurred_on: occurredOn,
@@ -359,7 +359,9 @@ export async function matchCardToBank(input: {
     if (amount <= 0) continue;
     const key = kind === "fee" ? "cat_card_fee" : "cat_card_interest";
     const categoryId = await resolveCategoryId(key);
-    if (categoryId === null) return { error: unmappedError(key) };
+    if (categoryId === null) return { error: categoryError(key) };
+    // A category made just now has to count in the re-read below.
+    cats[kind] = categoryId;
     rows.push({
       occurred_on: date,
       type: "expense",

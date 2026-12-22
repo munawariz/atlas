@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { supabaseServer } from "@/lib/supabaseServer";
-import { resolveCategoryId, unmappedError } from "@/lib/settings";
+import { rememberWallet, resolveCategoryId, categoryError } from "@/lib/settings";
 import { cryptoPosition, getCryptoTrades, DUST } from "@/lib/crypto";
 import { formatUnits } from "@/lib/format";
 
@@ -79,7 +79,7 @@ export async function recordCryptoTrade(
 
   // --- Resolve every mapping this path needs, up front --------------------
   const cryptoCategoryId = await resolveCategoryId("cat_crypto");
-  if (cryptoCategoryId === null) return { error: unmappedError("cat_crypto") };
+  if (cryptoCategoryId === null) return { error: categoryError("cat_crypto") };
 
   if (side === "buy") {
     const { data: created } = await sb
@@ -108,6 +108,7 @@ export async function recordCryptoTrade(
     });
     if (error) return { error: error.message };
 
+    if (walletId) await rememberWallet("wallet_crypto", walletId);
     revalidateCrypto();
     return { ok: true, nonce: Date.now() };
   }
@@ -131,7 +132,7 @@ export async function recordCryptoTrade(
   const plKey = realizedPl >= 0 ? "cat_crypto_profit" : "cat_crypto_loss";
   const plCategoryId = realizedPl === 0 ? null : await resolveCategoryId(plKey);
   if (realizedPl !== 0 && plCategoryId === null) {
-    return { error: unmappedError(plKey) };
+    return { error: categoryError(plKey) };
   }
 
   // Cost basis comes back out of the bucket.
@@ -181,6 +182,7 @@ export async function recordCryptoTrade(
   });
   if (error) return { error: error.message };
 
+  if (walletId) await rememberWallet("wallet_crypto", walletId);
   revalidateCrypto();
   return { ok: true, nonce: Date.now() };
 }

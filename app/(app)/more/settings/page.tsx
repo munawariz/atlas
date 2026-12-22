@@ -1,40 +1,15 @@
 import Link from "next/link";
-import { getCategories, getWallets } from "@/lib/data";
-import {
-  CATEGORY_SETTINGS,
-  WALLET_SETTINGS,
-  autoDetectSettings,
-  getSettings,
-  mappedCategoryId,
-  mappedWalletId,
-} from "@/lib/settings";
-import { ChevronLeft } from "@/components/icons";
-import SettingsForm from "./SettingsForm";
-
-export const dynamic = "force-dynamic";
+import type { ReactNode } from "react";
+import { ChevronLeft, Download } from "@/components/icons";
+import PendingChevron from "@/components/PendingChevron";
+import { logout } from "../actions";
+import HideOnOpenSwitch from "./HideOnOpenSwitch";
 
 export const metadata = { title: "Settings · Atlas" };
 
-export default async function SettingsPage() {
-  const [settings, categories, wallets, detected] = await Promise.all([
-    getSettings(),
-    getCategories(true),
-    getWallets(true),
-    autoDetectSettings(),
-  ]);
-
-  const current: Record<string, string> = {};
-  for (const setting of CATEGORY_SETTINGS) {
-    const id = mappedCategoryId(settings, categories, setting.key);
-    current[setting.key] = id ? String(id) : "";
-  }
-  for (const setting of WALLET_SETTINGS) {
-    const id = mappedWalletId(settings, wallets, setting.key);
-    current[setting.key] = id ? String(id) : "";
-  }
-
+export default function SettingsPage() {
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <header className="flex items-center gap-1">
         <Link
           href="/more"
@@ -48,14 +23,48 @@ export default async function SettingsPage() {
         </h1>
       </header>
 
-      <SettingsForm
-        categoryRows={CATEGORY_SETTINGS}
-        walletRows={WALLET_SETTINGS.map((w) => ({ ...w }))}
-        categories={categories}
-        wallets={wallets.filter((w) => !w.archived)}
-        current={current}
-        detected={detected}
-      />
+      <Section title="Privacy">
+        <div className="overflow-hidden rounded-[var(--radius-card)] bg-white shadow-[var(--shadow-xs)]">
+          <HideOnOpenSwitch />
+        </div>
+      </Section>
+
+      <Section title="Data">
+        <Link
+          href="/backup"
+          className="flex items-center gap-3 rounded-[var(--radius-card)] bg-forest-800 p-4 no-underline"
+        >
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-lime-500 text-forest-800">
+            <Download size={20} />
+          </span>
+          <span className="flex-1">
+            <span className="block text-[15px] font-semibold text-white">Backup snapshot</span>
+            <span className="block text-[13px]" style={{ color: "var(--color-forest-200)" }}>
+              Download a year as an Excel workbook
+            </span>
+          </span>
+          <PendingChevron size={18} className="shrink-0 text-forest-300" />
+        </Link>
+      </Section>
+
+      <Section title="Account">
+        <form action={logout}>
+          <button type="submit" className="btn btn-outline w-full">
+            Log out
+          </button>
+        </form>
+      </Section>
     </div>
+  );
+}
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="space-y-2">
+      <h2 className="px-1 text-[12px] font-semibold uppercase tracking-[0.08em] text-ink-500">
+        {title}
+      </h2>
+      {children}
+    </section>
   );
 }

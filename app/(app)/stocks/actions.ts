@@ -5,7 +5,7 @@ import { TAGS } from "@/lib/cacheTags";
 import { currentMonthKey } from "@/lib/data";
 import { saveSettings } from "@/lib/settings";
 import { supabaseServer } from "@/lib/supabaseServer";
-import { resolveCategoryId, unmappedError } from "@/lib/settings";
+import { rememberWallet, resolveCategoryId, categoryError } from "@/lib/settings";
 import {
   BELOW_KEY,
   CATCHUP_KEY,
@@ -98,7 +98,7 @@ export async function recordStockTrade(
 
   // --- Resolve every mapping this path needs, up front --------------------
   const stockCategoryId = await resolveCategoryId("cat_stock");
-  if (stockCategoryId === null) return { error: unmappedError("cat_stock") };
+  if (stockCategoryId === null) return { error: categoryError("cat_stock") };
 
   if (side === "buy") {
     const { data: created } = await sb
@@ -127,6 +127,7 @@ export async function recordStockTrade(
     });
     if (error) return { error: error.message };
 
+    if (walletId) await rememberWallet("wallet_stock", walletId);
     revalidateStocks();
     return { ok: true, nonce: Date.now() };
   }
@@ -147,7 +148,7 @@ export async function recordStockTrade(
   const plKey = realizedPl >= 0 ? "cat_stock_profit" : "cat_stock_loss";
   const plCategoryId = realizedPl === 0 ? null : await resolveCategoryId(plKey);
   if (realizedPl !== 0 && plCategoryId === null) {
-    return { error: unmappedError(plKey) };
+    return { error: categoryError(plKey) };
   }
 
   // Cost basis comes back out of the bucket.
@@ -197,6 +198,7 @@ export async function recordStockTrade(
   });
   if (error) return { error: error.message };
 
+  if (walletId) await rememberWallet("wallet_stock", walletId);
   revalidateStocks();
   return { ok: true, nonce: Date.now() };
 }
@@ -240,7 +242,7 @@ export async function recordStockDividend(
   if (!walletId) return { error: "Choose a wallet." };
 
   const categoryId = await resolveCategoryId("cat_stock_dividend");
-  if (categoryId === null) return { error: unmappedError("cat_stock_dividend") };
+  if (categoryId === null) return { error: categoryError("cat_stock_dividend") };
 
   const sb = supabaseServer();
   const { data: created } = await sb

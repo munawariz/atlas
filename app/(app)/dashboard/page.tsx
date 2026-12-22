@@ -38,7 +38,6 @@ import { itemActiveIn, loanAutoBudget } from "@/lib/autoBudget";
 import { getForexAccounts, getForexRate, getForexTransactions } from "@/lib/forex";
 import { getAverageBuyPerLot, getStockTargetsForMonth, getStockTrades, LOT_SIZE } from "@/lib/stocks";
 import { getCouponsDue } from "@/lib/bonds";
-import { missingSettings } from "@/lib/settings";
 import {
   formatDateShort,
   formatMonth,
@@ -96,7 +95,6 @@ export default async function DashboardPage({
     stockTrades,
     savingsBuckets,
     avgBuy,
-    missing,
     creditCards,
     recurring,
     prevTxns,
@@ -116,7 +114,6 @@ export default async function DashboardPage({
     getStockTrades(endOfMonth(monthKey)),
     getSavingsBuckets(endOfMonth(monthKey)),
     getAverageBuyPerLot(),
-    missingSettings(),
     getCreditCards(),
     getRecurringEntries(),
     sparkNeedsPrev ? getMonthTransactions(prevKey) : Promise.resolve([] as Transaction[]),
@@ -336,20 +333,6 @@ export default async function DashboardPage({
   // --- Needs attention --------------------------------------------------------
   const isNewUser = wallets.length === 0;
   const attention: AttentionRow[] = [];
-  if (missing.length > 0) {
-    attention.push({
-      key: "setup",
-      href: "/more/settings",
-      tone: "warning",
-      title: "Finish setting up Atlas",
-      sub: (
-        <>
-          {missing.length} automated transaction{" "}
-          {missing.length === 1 ? "category needs" : "categories need"} mapping
-        </>
-      ),
-    });
-  }
   for (const row of expenseCard.rows.filter((r) => r.pct > 100)) {
     attention.push({
       key: `over-${row.category.id}`,

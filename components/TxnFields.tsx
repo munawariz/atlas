@@ -282,8 +282,8 @@ export default function TxnFields({
             ariaLabel="Admin fee in rupiah"
           />
           <p className="mt-1.5 text-[12px] text-ink-500">
-            Booked as a separate expense from the “From” wallet, using your
-            admin-fee category (More → Settings).
+            Booked as a separate expense from the “From” wallet, under your
+            admin-fee category.
           </p>
         </section>
       )}
