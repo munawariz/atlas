@@ -1,12 +1,11 @@
 "use client";
 
 import type { Category, CategoryGroup, CategoryGroupMember, CategoryKind } from "@/lib/types";
-import SortableList, { DragHandle } from "@/components/SortableList";
+import Reorderable from "@/components/Reorderable";
 import ManageRow from "../ManageRow";
 import {
   addGroupMember,
   deleteGroup,
-  moveGroup,
   renameGroup,
   reorderGroups,
   toggleGroupArchived,
@@ -22,11 +21,7 @@ const KIND_DOT: Record<CategoryKind, string> = {
   investment: "bg-forest-800",
 };
 
-/**
- * The groups list, drag-to-reorder — group order is what the Add sheet leads with, so it is
- * worth arranging by hand. Same deal as CategoryList: client-side for the drag alone, with
- * Move up / Move down kept in the overflow menu as the accessible path.
- */
+/** The groups list. Group order is what the Add sheet leads with, so it can be arranged. */
 export default function GroupList({
   groups,
   categories,
@@ -41,11 +36,10 @@ export default function GroupList({
   const memberSet = new Set(members.map((m) => `${m.group_id}:${m.category_id}`));
 
   return (
-    <SortableList
-      className="space-y-2"
-      ids={groups.map((g) => g.id)}
-      onReorder={reorderGroups}
-      renderItem={(id, { handleProps, index }) => {
+    <Reorderable items={groups} onSave={reorderGroups}>
+      {(ids) => (
+        <div className="space-y-2">
+          {ids.map((id) => {
         const group = byId.get(id);
         if (!group) return null;
 
@@ -55,10 +49,10 @@ export default function GroupList({
 
         return (
           <ManageRow
+            key={group.id}
             anchorId={`group-${group.id}`}
             name={group.name}
             archived={group.archived}
-            dragHandle={groups.length > 1 ? <DragHandle {...handleProps} /> : undefined}
             onRename={renameGroup.bind(null, group.id)}
             onToggleArchive={toggleGroupArchived.bind(null, group.id, !group.archived)}
             onDelete={deleteGroup.bind(null, group.id)}
@@ -69,10 +63,6 @@ export default function GroupList({
                 {groupMembers.length === 1 ? "category" : "categories"} in it{" "}
                 {groupMembers.length === 1 ? "is" : "are"} untouched.
               </>
-            }
-            onMoveUp={index > 0 ? moveGroup.bind(null, group.id, -1) : undefined}
-            onMoveDown={
-              index < groups.length - 1 ? moveGroup.bind(null, group.id, 1) : undefined
             }
           >
             {/* Only the group's MEMBERS render as chips (tap × to remove); everything else
@@ -102,7 +92,9 @@ export default function GroupList({
             </div>
           </ManageRow>
         );
-      }}
-    />
+          })}
+        </div>
+      )}
+    </Reorderable>
   );
 }

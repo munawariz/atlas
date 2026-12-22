@@ -1,11 +1,10 @@
 "use client";
 
 import {
-  useOptimistic,
   useRef,
   useState,
-  useTransition,
   type CSSProperties,
+  type KeyboardEvent,
   type PointerEvent,
   type ReactNode,
 } from "react";
@@ -14,179 +13,166 @@ import { GripVertical } from "@/components/icons";
 export interface DragHandleProps {
   onPointerDown: (e: PointerEvent<HTMLElement>) => void;
   onPointerMove: (e: PointerEvent<HTMLElement>) => void;
-  onPointerUp: (e: PointerEvent<HTMLElement>) => void;
-  onPointerCancel: (e: PointerEvent<HTMLElement>) => void;
+  onPointerUp: () => void;
+  onPointerCancel: () => void;
+  onKeyDown: (e: KeyboardEvent<HTMLElement>) => void;
   style: CSSProperties;
 }
 
-interface DragState {
+interface Drag {
   id: number;
   startIndex: number;
-  pointerStartY: number;
-  /** Visual centre Y of every row, measured once at drag start. */
+  /** Pointer and row centres in PAGE coordinates, so scrolling mid-drag changes nothing. */
+  startY: number;
   centers: number[];
+  dy: number;
+  target: number;
+}
+
+/** How close to the top or bottom of the screen a drag starts scrolling the page. */
+const EDGE = 90;
+
+export function moveItem(ids: number[], from: number, to: number): number[] {
+  const next = [...ids];
+  const [moved] = next.splice(from, 1);
+  next.splice(to, 0, moved);
+  return next;
 }
 
 /**
- * Drag-to-reorder for a vertical list — touch and mouse, no dependency.
+ * Drag-to-reorder for a vertical list, by handle only. Touch and mouse, no dependency.
  *
- * Pointer Events rather than HTML5 drag-and-drop, which does not fire on touch at all and
- * this app is phone-first. The drag starts only from the handle passed to `renderItem`, so
- * every control already living in the row keeps working.
- *
- * The reorder is OPTIMISTIC: the drop commits to `useOptimistic` state and paints instantly,
- * then `onReorder` persists in the same transition. React drops back to the `ids` prop when
- * the server's re-render lands — so a save that succeeds is invisible (the order it sends
- * back is the order already on screen) and one that fails snaps the row home by itself,
- * with no error-path bookkeeping here. `isPending` drives the "Saving order…" line so a slow
- * round trip reads as in-flight rather than ignored.
+ * Purely local: it reports the new order and saves nothing. `Reorderable` owns the save.
  */
 export default function SortableList({
   ids,
-  onReorder,
+  onChange,
   renderItem,
   className,
 }: {
   ids: number[];
-  onReorder: (orderedIds: number[]) => void | Promise<void>;
-  renderItem: (
-    id: number,
-    args: { handleProps: DragHandleProps; dragging: boolean; index: number }
-  ) => ReactNode;
+  onChange: (orderedIds: number[]) => void;
+  renderItem: (id: number, args: { handleProps: DragHandleProps }) => ReactNode;
   className?: string;
 }) {
-  const [order, setOptimisticOrder] = useOptimistic(ids);
-  const [isPending, startTransition] = useTransition();
-
   const containerRef = useRef<HTMLDivElement>(null);
-  const [drag, setDrag] = useState<DragState | null>(null);
-  const [dy, setDy] = useState(0);
-  const [target, setTarget] = useState(0);
+  // The ref is the truth: a pointerup can arrive before the last move has re-rendered.
+  const dragRef = useRef<Drag | null>(null);
+  const [drag, setDragState] = useState<Drag | null>(null);
+  const setDrag = (next: Drag | null) => {
+    dragRef.current = next;
+    setDragState(next);
+  };
 
   const start = (id: number) => (e: PointerEvent<HTMLElement>) => {
     const container = containerRef.current;
-    if (!container) return;
-    const startIndex = order.indexOf(id);
-    if (startIndex < 0) return;
-
-    // Measure once, up front: every row's centre in viewport coordinates. Everything below
-    // is arithmetic on these numbers, so a row of any height reorders correctly and no
-    // layout is read mid-drag.
+    const startIndex = ids.indexOf(id);
+    if (!container || startIndex < 0 || e.button !== 0) return;
     const centers = (Array.from(container.children) as HTMLElement[]).map((el) => {
       const rect = el.getBoundingClientRect();
-      return rect.top + rect.height / 2;
+      return rect.top + window.scrollY + rect.height / 2;
     });
-
     e.currentTarget.setPointerCapture(e.pointerId);
     e.preventDefault();
-    setDrag({ id, startIndex, pointerStartY: e.clientY, centers });
-    setDy(0);
-    setTarget(startIndex);
+    setDrag({
+      id,
+      startIndex,
+      startY: e.clientY + window.scrollY,
+      centers,
+      dy: 0,
+      target: startIndex,
+    });
   };
 
   const move = (e: PointerEvent<HTMLElement>) => {
-    if (!drag) return;
-    const delta = e.clientY - drag.pointerStartY;
-    setDy(delta);
+    const d = dragRef.current;
+    if (!d) return;
+    if (e.clientY < EDGE) window.scrollBy(0, -12);
+    else if (e.clientY > window.innerHeight - EDGE) window.scrollBy(0, 12);
 
-    // The landing slot is simply how many OTHER rows sit above the dragged row's centre.
-    const draggedCenter = drag.centers[drag.startIndex] + delta;
-    let above = 0;
-    for (let i = 0; i < drag.centers.length; i++) {
-      if (i !== drag.startIndex && drag.centers[i] < draggedCenter) above++;
-    }
-    setTarget(above);
+    const dy = e.clientY + window.scrollY - d.startY;
+    const center = d.centers[d.startIndex] + dy;
+    // The landing slot is how many OTHER rows sit above the dragged row's centre.
+    const target = d.centers.filter((c, i) => i !== d.startIndex && c < center).length;
+    setDrag({ ...d, dy, target });
   };
 
-  const end = () => {
-    if (!drag) return;
-    const { startIndex } = drag;
+  const drop = () => {
+    const d = dragRef.current;
+    if (!d) return;
     setDrag(null);
-    setDy(0);
-    if (target === startIndex) return;
+    if (d.target !== d.startIndex) onChange(moveItem(ids, d.startIndex, d.target));
+  };
 
-    const next = [...order];
-    const [moved] = next.splice(startIndex, 1);
-    next.splice(target, 0, moved);
-
-    startTransition(async () => {
-      setOptimisticOrder(next);
-      await onReorder(next);
-    });
+  const key = (id: number) => (e: KeyboardEvent<HTMLElement>) => {
+    const step = e.key === "ArrowUp" ? -1 : e.key === "ArrowDown" ? 1 : 0;
+    const from = ids.indexOf(id);
+    const to = from + step;
+    if (!step || from < 0) return;
+    e.preventDefault();
+    if (to >= 0 && to < ids.length) onChange(moveItem(ids, from, to));
   };
 
   const handleProps = (id: number): DragHandleProps => ({
     onPointerDown: start(id),
     onPointerMove: move,
-    onPointerUp: end,
-    onPointerCancel: end,
-    // touch-action: none is what stops the browser scrolling the page instead of dragging —
-    // scoped to the handle so the list itself still scrolls under a finger.
+    onPointerUp: drop,
+    // A cancelled gesture is not a drop.
+    onPointerCancel: () => setDrag(null),
+    onKeyDown: key(id),
+    // Scoped to the handle, so a finger on the row body still scrolls the page.
     style: { touchAction: "none", cursor: drag ? "grabbing" : "grab" },
   });
 
   return (
-    <>
-      <div ref={containerRef} className={className}>
-        {order.map((id, i) => {
-          const dragging = drag?.id === id;
+    <div ref={containerRef} className={className}>
+      {ids.map((id, i) => {
+        const dragging = drag?.id === id;
 
-          // Rows between the row's old slot and the slot it is heading for slide by exactly
-          // the gap to their neighbour, opening the hole the dragged row will drop into.
-          let shift = 0;
-          if (drag && !dragging) {
-            const { startIndex, centers } = drag;
-            if (target > startIndex && i > startIndex && i <= target) {
-              shift = -(centers[i] - centers[i - 1]);
-            } else if (target < startIndex && i >= target && i < startIndex) {
-              shift = centers[i + 1] - centers[i];
-            }
+        // Rows between the old slot and the target slide over to open the gap.
+        let shift = 0;
+        if (drag && !dragging) {
+          const { startIndex, target, centers } = drag;
+          if (target > startIndex && i > startIndex && i <= target) {
+            shift = -(centers[i] - centers[i - 1]);
+          } else if (target < startIndex && i >= target && i < startIndex) {
+            shift = centers[i + 1] - centers[i];
           }
+        }
 
-          const style: CSSProperties = dragging
-            ? {
-                transform: `translateY(${dy}px)`,
-                transition: "none",
-                position: "relative",
-                zIndex: 30,
-                boxShadow: "var(--shadow-md)",
-                borderRadius: "var(--radius-card)",
-              }
-            : {
-                transform: shift ? `translateY(${shift}px)` : undefined,
-                transition: drag ? "transform 160ms ease" : undefined,
-                position: "relative",
-              };
+        const style: CSSProperties = dragging
+          ? {
+              transform: `translateY(${drag.dy}px)`,
+              position: "relative",
+              zIndex: 30,
+              boxShadow: "var(--shadow-md)",
+              borderRadius: "var(--radius-card)",
+            }
+          : {
+              transform: shift ? `translateY(${shift}px)` : undefined,
+              transition: drag ? "transform 160ms ease" : undefined,
+              position: "relative",
+            };
 
-          return (
-            <div key={id} style={style}>
-              {renderItem(id, { handleProps: handleProps(id), dragging, index: i })}
-            </div>
-          );
-        })}
-      </div>
-
-      {/* Present from the first render so the message is announced when it appears. */}
-      <p aria-live="polite" className="mt-1 text-[12px] text-ink-300">
-        {isPending ? "Saving order…" : ""}
-      </p>
-    </>
+        return (
+          <div key={id} style={style}>
+            {renderItem(id, { handleProps: handleProps(id) })}
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
-/**
- * The grab affordance. `aria-hidden` on purpose: a pointer drag is not operable by keyboard
- * or screen reader, and every list using this keeps Move up / Move down in the row's overflow
- * menu — that is the accessible path, and it stays the only one announced.
- */
-export function DragHandle(props: DragHandleProps) {
+export function DragHandle({ label, ...props }: DragHandleProps & { label: string }) {
   return (
-    <span
+    <button
+      type="button"
       {...props}
-      aria-hidden="true"
-      className="-ml-1 inline-flex h-11 w-7 shrink-0 items-center justify-center text-ink-300 select-none"
+      aria-label={`Move ${label}. Use the up and down arrow keys.`}
+      className="-ml-1 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink-500 select-none"
     >
       <GripVertical size={18} />
-    </span>
+    </button>
   );
 }

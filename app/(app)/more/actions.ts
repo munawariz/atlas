@@ -57,6 +57,50 @@ function revalidateManage() {
 }
 
 // =============================================================================
+// Ordering
+// =============================================================================
+
+interface OrderRow {
+  id: number;
+  sort_order: number | null;
+}
+
+const ORDER_ERROR = "Could not save the new order. It was not changed.";
+
+/**
+ * Number `orderedIds` 0..n, writing only the rows whose number changes and flushing only that
+ * table. A failed write puts the rows back to their old numbers.
+ */
+async function saveOrder(
+  table: "wallets" | "categories" | "category_groups",
+  tag: string,
+  rows: OrderRow[],
+  orderedIds: number[]
+): Promise<ManageState> {
+  const sb = supabaseServer();
+  const before = new Map(rows.map((r) => [r.id, r.sort_order]));
+  const changed = orderedIds
+    .map((id, index) => ({ id, index }))
+    .filter(({ id, index }) => before.has(id) && before.get(id) !== index);
+
+  const results = await Promise.all(
+    changed.map(({ id, index }) => sb.from(table).update({ sort_order: index }).eq("id", id))
+  );
+  const failed = results.some((r) => r.error);
+  if (failed) {
+    await Promise.all(
+      changed.map(({ id }) =>
+        sb.from(table).update({ sort_order: before.get(id) }).eq("id", id)
+      )
+    );
+  }
+
+  updateTag(tag);
+  revalidatePath("/", "layout");
+  return failed ? { error: ORDER_ERROR } : { ok: true };
+}
+
+// =============================================================================
 // Wallets
 // =============================================================================
 
@@ -107,62 +151,27 @@ export async function toggleWalletArchived(
 }
 
 /**
- * Write a new wallet order.
- *
- * `activeIds` is the visible (non-archived) list in its new order. Archived wallets keep their
- * relative order and sit after it, then the whole table is renumbered 0..n — so `sort_order`
- * stays gap-free however many times it is reordered. Order only matters to the pickers, and
- * those list active wallets only.
+ * Persist a new order of the active wallets. Archived ones keep their relative order after
+ * them, and the whole table stays numbered 0..n.
  */
-async function writeWalletOrder(activeIds: number[]): Promise<void> {
+export async function reorderWallets(activeIds: number[]): Promise<ManageState> {
   const sb = supabaseServer();
-  const { data } = await sb
+  const { data, error } = await sb
     .from("wallets")
-    .select("id, archived")
+    .select("id, archived, sort_order")
     .order("sort_order", { ascending: true })
     .order("id", { ascending: true });
+  if (error) return { error: ORDER_ERROR };
 
-  const all = (data ?? []) as { id: number; archived: boolean }[];
+  const all = (data ?? []) as (OrderRow & { archived: boolean })[];
   const activeSet = new Set(all.filter((w) => !w.archived).map((w) => w.id));
   const moving = activeIds.filter((id) => activeSet.has(id));
   const named = new Set(moving);
   // An active wallet missing from the payload (added meanwhile) keeps its place at the end.
   const rest = all.filter((w) => !w.archived && !named.has(w.id)).map((w) => w.id);
   const archivedIds = all.filter((w) => w.archived).map((w) => w.id);
-  const merged = [...moving, ...rest, ...archivedIds];
 
-  await Promise.all(
-    merged.map((id, index) =>
-      sb.from("wallets").update({ sort_order: index }).eq("id", id)
-    )
-  );
-  revalidateManage();
-}
-
-/** Persist a drag-reorder of the active wallets. */
-export async function reorderWallets(orderedIds: number[]): Promise<void> {
-  if (orderedIds.length < 2) return;
-  await writeWalletOrder(orderedIds);
-}
-
-/** Move a wallet one step up or down among the active wallets (the no-drag path). */
-export async function moveWallet(id: number, delta: number): Promise<void> {
-  const sb = supabaseServer();
-  const { data } = await sb
-    .from("wallets")
-    .select("id")
-    .eq("archived", false)
-    .order("sort_order", { ascending: true })
-    .order("id", { ascending: true });
-
-  const list = ((data ?? []) as { id: number }[]).map((w) => w.id);
-  const from = list.indexOf(id);
-  const to = from + delta;
-  if (from < 0 || to < 0 || to >= list.length) return;
-
-  const [moved] = list.splice(from, 1);
-  list.splice(to, 0, moved);
-  await writeWalletOrder(list);
+  return saveOrder("wallets", TAGS.wallets, all, [...moving, ...rest, ...archivedIds]);
 }
 
 /**
@@ -336,62 +345,6 @@ export async function setCategoryFavorite(
   revalidateManage();
 }
 
-export async function setCategoryInstallment(
-  id: number,
-  isInstallment: boolean
-): Promise<void> {
-  await supabaseServer()
-    .from("categories")
-    .update({ is_installment: isInstallment })
-    .eq("id", id);
-  revalidateManage();
-}
-
-/**
- * Move a category up or down within its own kind.
- *
- * Each kind is its own list on the page, so a move never crosses the
- * Expense/Income/Saving/Investment boundary — the kind is read from the row, so the caller
- * only ever says which way.
- *
- * Archived rows are hidden unless `?archived=1`, and an archived category is only movable
- * while they are shown. So when the mover is active, the hop skips archived neighbours: the
- * row lands where the user watched it land instead of silently trading places with something
- * invisible.
- *
- * Renumbers the kind 0..n rather than swapping two values, so `sort_order` stays gap-free
- * however many times it is reordered.
- */
-export async function moveCategory(id: number, delta: number): Promise<void> {
-  const sb = supabaseServer();
-  const { data } = await sb
-    .from("categories")
-    .select("id, kind, archived")
-    .order("sort_order", { ascending: true })
-    .order("id", { ascending: true });
-
-  const all = (data ?? []) as { id: number; kind: CategoryKind; archived: boolean }[];
-  const self = all.find((c) => c.id === id);
-  if (!self) return;
-
-  const list = all.filter((c) => c.kind === self.kind);
-  const from = list.findIndex((c) => c.id === id);
-  const step = delta < 0 ? -1 : 1;
-  let to = from + step;
-  if (!self.archived) while (list[to]?.archived) to += step;
-  if (from < 0 || to < 0 || to >= list.length) return;
-
-  const [moved] = list.splice(from, 1);
-  list.splice(to, 0, moved);
-
-  await Promise.all(
-    list.map((c, index) =>
-      sb.from("categories").update({ sort_order: index }).eq("id", c.id)
-    )
-  );
-  revalidateManage();
-}
-
 /**
  * Hard delete, permitted only once the category is already archived.
  *
@@ -417,30 +370,25 @@ export async function deleteCategory(id: number): Promise<ManageState> {
 }
 
 /**
- * Persist a drag-reorder of one kind's list.
+ * Persist a new order of one kind's list.
  *
- * `orderedIds` is what the user can SEE, in its new order — archived rows are hidden unless
- * `?archived=1`, so the payload is usually a subset of the kind. Numbering it 0..n directly
- * would collide with the hidden rows' existing sort_order, so the visible ids are spliced
- * back into the kind's full order instead: every slot a payload row occupied is refilled
- * from the payload in its new sequence, and hidden rows keep the slot they had. The kind is
- * then renumbered 0..n, so sort_order stays gap-free.
+ * `orderedIds` is only the user's own categories: the automatic and archived ones are not
+ * arranged by hand. So the ids are spliced into the slots they already occupy, everything else
+ * keeps its place, and the kind stays numbered 0..n.
  */
-export async function reorderCategories(orderedIds: number[]): Promise<void> {
-  if (orderedIds.length < 2) return;
+export async function reorderCategories(orderedIds: number[]): Promise<ManageState> {
   const sb = supabaseServer();
-  const { data } = await sb
+  const { data, error } = await sb
     .from("categories")
-    .select("id, kind")
+    .select("id, kind, sort_order")
     .order("sort_order", { ascending: true })
     .order("id", { ascending: true });
+  if (error) return { error: ORDER_ERROR };
 
-  const all = (data ?? []) as { id: number; kind: CategoryKind }[];
+  const all = (data ?? []) as (OrderRow & { kind: CategoryKind })[];
   const kind = all.find((c) => c.id === orderedIds[0])?.kind;
-  if (!kind) return;
+  if (!kind) return { error: ORDER_ERROR };
 
-  // Anything the payload names outside this kind is dropped: the page renders one list per
-  // kind, so a mixed payload is a bug rather than an intent to move across kinds.
   const list = all.filter((c) => c.kind === kind);
   const inKind = new Set(list.map((c) => c.id));
   const moving = orderedIds.filter((id) => inKind.has(id));
@@ -449,12 +397,7 @@ export async function reorderCategories(orderedIds: number[]): Promise<void> {
   let cursor = 0;
   const merged = list.map((c) => (movingSet.has(c.id) ? moving[cursor++] : c.id));
 
-  await Promise.all(
-    merged.map((id, index) =>
-      sb.from("categories").update({ sort_order: index }).eq("id", id)
-    )
-  );
-  revalidateManage();
+  return saveOrder("categories", TAGS.categories, list, merged);
 }
 
 // =============================================================================
@@ -509,43 +452,12 @@ export async function toggleGroupArchived(
   revalidateManage();
 }
 
-export async function moveGroup(id: number, delta: number): Promise<void> {
+/** Persist a new order of the groups list. The payload is every group. */
+export async function reorderGroups(orderedIds: number[]): Promise<ManageState> {
   const sb = supabaseServer();
-  const { data } = await sb
-    .from("category_groups")
-    .select("id")
-    .order("sort_order", { ascending: true })
-    .order("id", { ascending: true });
-
-  const list = (data ?? []) as { id: number }[];
-  const from = list.findIndex((g) => g.id === id);
-  const to = from + delta;
-  if (from < 0 || to < 0 || to >= list.length) return;
-
-  const [moved] = list.splice(from, 1);
-  list.splice(to, 0, moved);
-
-  await Promise.all(
-    list.map((g, index) =>
-      sb.from("category_groups").update({ sort_order: index }).eq("id", g.id)
-    )
-  );
-  revalidateManage();
-}
-
-/**
- * Persist a drag-reorder of the groups list. Every group renders, archived included, so the
- * payload is the whole list and a straight 0..n renumber is complete.
- */
-export async function reorderGroups(orderedIds: number[]): Promise<void> {
-  if (orderedIds.length < 2) return;
-  const sb = supabaseServer();
-  await Promise.all(
-    orderedIds.map((id, index) =>
-      sb.from("category_groups").update({ sort_order: index }).eq("id", id)
-    )
-  );
-  revalidateManage();
+  const { data, error } = await sb.from("category_groups").select("id, sort_order");
+  if (error) return { error: ORDER_ERROR };
+  return saveOrder("category_groups", TAGS.categoryGroups, (data ?? []) as OrderRow[], orderedIds);
 }
 
 /** Hard delete, permitted only once archived. Memberships cascade; categories survive. */

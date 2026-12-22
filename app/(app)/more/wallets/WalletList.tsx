@@ -3,11 +3,10 @@
 import { useState } from "react";
 import Collapse from "@/components/Collapse";
 import FormSheet from "@/components/FormSheet";
-import SortableList, { DragHandle } from "@/components/SortableList";
+import Reorderable from "@/components/Reorderable";
 import {
   Check,
   ChevronDown,
-  ChevronUp,
   Ellipsis,
   Pencil,
   Trash,
@@ -16,7 +15,6 @@ import {
 import { formatRupiah } from "@/lib/format";
 import {
   deleteWallet,
-  moveWallet,
   renameWallet,
   reorderWallets,
   toggleWalletArchived,
@@ -33,9 +31,9 @@ export interface WalletItem {
 }
 
 /**
- * The wallet list: drag to reorder, a menu per row, and the Match real balance sheet.
+ * The wallet list: a Reorder mode, a menu per row, and the Match real balance sheet.
  *
- * Active wallets sit in a sortable list; archived ones in a collapsed group below, with
+ * Active wallets can be reordered; archived ones in a collapsed group below, with
  * Restore. One FormSheet serves every row so only one match sheet is ever open.
  */
 export default function WalletList({
@@ -60,24 +58,19 @@ export default function WalletList({
           No wallets yet. Add your first one above.
         </p>
       ) : (
-        <SortableList
-          className="space-y-2"
-          ids={active.map((w) => w.id)}
-          onReorder={reorderWallets}
-          renderItem={(id, { handleProps, index }) => {
-            const wallet = byId.get(id);
-            if (!wallet) return null;
-            return (
-              <WalletRow
-                wallet={wallet}
-                dragHandle={active.length > 1 ? <DragHandle {...handleProps} /> : undefined}
-                canMoveUp={index > 0}
-                canMoveDown={index < active.length - 1}
-                onMatch={() => setMatchingId(wallet.id)}
-              />
-            );
-          }}
-        />
+        <Reorderable items={active} onSave={reorderWallets}>
+          {(ids) => (
+            <div className="space-y-2">
+              {ids.map((id) => {
+                const wallet = byId.get(id);
+                if (!wallet) return null;
+                return (
+                  <WalletRow key={id} wallet={wallet} onMatch={() => setMatchingId(id)} />
+                );
+              })}
+            </div>
+          )}
+        </Reorderable>
       )}
 
       {archived.length > 0 && (
@@ -122,15 +115,9 @@ export default function WalletList({
 
 function WalletRow({
   wallet,
-  dragHandle,
-  canMoveUp = false,
-  canMoveDown = false,
   onMatch,
 }: {
   wallet: WalletItem;
-  dragHandle?: React.ReactNode;
-  canMoveUp?: boolean;
-  canMoveDown?: boolean;
   onMatch?: () => void;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -177,7 +164,6 @@ function WalletRow({
         </form>
       ) : (
         <div className="flex items-center gap-1">
-          {dragHandle}
           <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-ink-900">
             {wallet.name}
           </span>
@@ -223,18 +209,6 @@ function WalletRow({
             <Pencil size={18} />
             Rename
           </MenuButton>
-          {canMoveUp && (
-            <MenuForm action={moveWallet.bind(null, wallet.id, -1)}>
-              <ChevronUp size={18} />
-              Move up
-            </MenuForm>
-          )}
-          {canMoveDown && (
-            <MenuForm action={moveWallet.bind(null, wallet.id, 1)}>
-              <ChevronDown size={18} />
-              Move down
-            </MenuForm>
-          )}
           <MenuForm action={toggleWalletArchived.bind(null, wallet.id, !wallet.archived)}>
             {wallet.archived ? "Restore" : "Archive"}
           </MenuForm>

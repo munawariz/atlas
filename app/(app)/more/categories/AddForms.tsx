@@ -153,21 +153,14 @@ const KIND_EXAMPLE: Record<string, string> = {
   investment: "Stocks",
 };
 
-export function AddCategoryForm({
-  kind,
-  kindLabel,
-}: {
-  kind: string;
-  /** Lower-case kind noun, e.g. "expense" — the ghost row reads "New expense category". */
-  kindLabel: string;
-}) {
+export function AddCategoryForm({ kind }: { kind: string }) {
   return (
     <AddForm
-      label={`New ${kindLabel} category`}
-      title={`new ${kindLabel} category`}
-      fieldLabel={`${kindLabel[0].toUpperCase()}${kindLabel.slice(1)} category name`}
+      label="Add category"
+      title={`new ${kind} category`}
+      fieldLabel={`${kind[0].toUpperCase()}${kind.slice(1)} category name`}
       placeholder={KIND_EXAMPLE[kind] ?? "Groceries"}
-      submitLabel="Add category"
+      submitLabel="Add"
       anchorPrefix="category"
       action={addCategory}
       hidden={{ kind }}

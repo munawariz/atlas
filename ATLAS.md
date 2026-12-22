@@ -1208,7 +1208,9 @@ number carries `tabular-nums` plus optionally `priv-left` / `priv-center`.
 - `SubmitButton.tsx` — uses `useFormStatus()` to auto-disable + dim while its form action is in
   flight; `label` prop sets both `aria-label` and `title` for icon-only buttons.
 - `RefreshOnFocus.tsx` — `router.refresh()` on mount and on `focus` / `visibilitychange`.
-- `SortableList.tsx` — pointer-based drag reorder that calls a server action with the new id order.
+- `SortableList.tsx` — controlled pointer drag list (handle only, auto-scroll, arrow keys).
+- `Reorderable.tsx` — the explicit "Reorder" mode around it: drag handle + "To top", one save on Done,
+  optimistic order, error and restore if the save fails. Used by categories, groups and wallets.
 - `icons.tsx` — shared stroke-`currentColor` SVGs: Pencil, Trash, Check, Chart, ChevronUp/Down,
   Grip, Eye, EyeOff.
 - `RegisterSW.tsx` — registers `/sw.js`.
@@ -1251,7 +1253,7 @@ app/
     more/                 page.tsx · ManageRow.tsx · actions.ts   ← the big action hub (~940 lines)
     more/budgets/         page.tsx · BudgetRow.tsx
     more/cashflow/page.tsx
-    more/categories/      page.tsx · CategoryList · CategoryPeriodSelect · CategoryInstallmentToggle
+    more/categories/      page.tsx · CategoryTabs · CategorySheet · CategoryControls · AddForms · GroupList
     more/wallets/         page.tsx · WalletList · AddWalletForm · MatchBalanceForm
     more/providers/       page.tsx · ProviderList.tsx
     more/paylater/        page.tsx · PaylaterToggle · PaylaterEdit · PaylaterMonths · PaylaterPayGroup
@@ -1494,11 +1496,19 @@ provider" line), and stock buy targets priced by their speculative price or a he
 price. Warn when targets are unpriced and therefore uncounted.
 
 ### `/more/categories`, `/more/wallets`, `/more/providers`
-Add form + list with rename / archive-toggle / reorder. Categories are grouped by kind, support
-**drag reorder** (`SortableList` → `reorderCategories`), a **period select**, an
-**installment toggle**, and **hard delete only when already archived** (FK design makes it safe:
-transactions go uncategorized, budgets cascade, paylater unlinks). Wallets take a name only, reorder by **drag** (`reorderWallets`, `sort_order` renumbered 0..n,
-gap-free), and have a ⋯ menu: Match real balance / Rename / Archive. Archived wallets sit in a
+**Categories** show one tab per kind (Expense first). Rows are names only; a tap opens a sheet with
+rename, favorite, archive/restore, and **hard delete only when already archived** (FK design makes it
+safe: transactions go uncategorized, budgets cascade, paylater unlinks). Below the list: "Add
+category" (adds to the current tab), a closed **Automatic** group (ids from
+`lib/automaticCategories.ts`: provider and Settings links, installment categories, "Lending"), a
+closed **Archived** group with Restore, and a closed **Groups** section. Budget period is edited in
+Budgets; `is_installment` is set by providers only.
+
+**Reordering** (categories, groups, wallets) happens only in the explicit "Reorder" mode
+(`Reorderable`): drag by handle or "To top", one save on Done, `sort_order` renumbered 0..n writing
+only changed rows. Automatic and archived categories keep their slots.
+
+Wallets take a name only and have a ⋯ menu: Match real balance / Rename / Archive. Archived wallets sit in a
 collapsed group with Restore; hard delete only when archived with zero history/references.
 
 ### `/more/recurring` ("Recurring")

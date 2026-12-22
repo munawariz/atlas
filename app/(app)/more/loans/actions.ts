@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath, updateTag } from "next/cache";
+import { LENDING_CATEGORY } from "@/lib/automaticCategories";
 import { supabaseServer } from "@/lib/supabaseServer";
 import { getCategories, getLoans, getPaylaterProviders } from "@/lib/data";
 import { loanMeta, loanMetaKey, type LoanMeta } from "@/lib/loans";
@@ -58,7 +59,7 @@ function monthRange(first: string, last: string): string[] {
 /** The expense category wallet loans book under, created the first time it is needed. */
 async function lendingCategoryId(): Promise<number | null> {
   const existing = (await getCategories(true)).find(
-    (c) => c.kind === "expense" && c.name.trim().toLowerCase() === "lending"
+    (c) => c.kind === "expense" && c.name.trim().toLowerCase() === LENDING_CATEGORY.toLowerCase()
   );
   if (existing) return existing.id;
 
@@ -73,7 +74,7 @@ async function lendingCategoryId(): Promise<number | null> {
   const { data: created } = await sb
     .from("categories")
     .insert({
-      name: "Lending",
+      name: LENDING_CATEGORY,
       kind: "expense",
       sort_order: Number(last?.sort_order ?? -1) + 1,
     })
