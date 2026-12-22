@@ -1516,11 +1516,23 @@ and withdrawals cannot recur. Date rules live in `lib/recurring.ts` (`npm test`)
 - Home shows "Due this week" (overdue plus the next seven days) on today's view only.
 
 ### `/more/paylater` ("My Installment")
-Month-scoped. Summary (count due, owed, already paid). Add form (item, monthly Rp, first/last
-month, provider, note). Active items **grouped by provider** with a per-group "Pay all" that books
-one expense per unpaid item in one go. Each item card shows `monthsLeft / totalMonths`, a
-per-month paid/unpaid chip strip, a pay toggle (choose wallet + date, or "already paid elsewhere"
-to skip the transaction), inline edit, and delete.
+Month-scoped, built around "what do I owe, is it right, pay it". Month switcher, a summary (owed
+this month, already paid, count due), then **one card per provider** (provider sort order, trailing
+"Other"): amount due large, rows with item name, "X of Y months left" and this month's amount (paid
+rows say so). Under the cards a quiet "Drops to Rp X in <Month>" (`nextDrop` in `lib/paylater.ts`:
+the first later month whose scheduled total is lower; hidden if none) and "+ Add installment"
+(bottom sheet; not on the global Add button).
+
+- **Check & Pay all** (`PayAllForm`, hidden when nothing is unpaid): tick/untick each unpaid item,
+  edit its amount, pick wallet and date, "Pay Rp total". `payPaylaterMonths` books one expense per
+  ticked item with the edited amount under the provider's category. The schedule's
+  `monthly_amount` is unchanged; already-paid months are skipped; if the payment links fail to
+  insert, the expenses are removed again.
+- **Item detail** (tap a row, `ItemDetail`): month strip, pay / undo any single month (including
+  "already paid elsewhere", no expense), edit, delete with inline confirm.
+- Because a booked amount can differ from the schedule, "already paid" (here and on the dashboard
+  Installments tab) reads the linked expense (`getPaylaterBookedAmounts`), falling back to
+  `monthly_amount` when there is none. No migration.
 
 Sort order for active items: **(1) single-month items first**, then (2) most months still owed,
 then (3) shorter total schedule — so a 6-month/1-left ranks above a 12-month/1-left.

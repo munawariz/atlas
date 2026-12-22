@@ -1,20 +1,20 @@
 import Link from "next/link";
 import MonthSwitcher from "@/components/MonthSwitcher";
-import SubmitButton from "@/components/SubmitButton";
 import { ChevronLeft } from "@/components/icons";
 import {
   currentMonthKey,
+  getPaylaterBookedAmounts,
   getPaylaterItems,
   getPaylaterPayments,
   getPaylaterProviders,
   getWallets,
 } from "@/lib/data";
 import { itemActiveIn } from "@/lib/autoBudget";
-import { formatMonth, formatRupiah, todayISO } from "@/lib/format";
+import { formatMonth, formatRupiah } from "@/lib/format";
+import { nextDrop } from "@/lib/paylater";
 import type { PaylaterItem } from "@/lib/types";
 import AddInstallmentSheet from "./AddInstallmentSheet";
-import PaylaterItemCard from "./PaylaterItemCard";
-import { payPaylaterMonths } from "./actions";
+import ProviderCard, { type Row } from "./ProviderCard";
 
 export const dynamic = "force-dynamic";
 
@@ -59,9 +59,44 @@ export default async function PaylaterPage({
     (item) => !paidByItem.get(item.id)?.has(monthKey)
   );
   const owed = owedItems.reduce((sum, item) => sum + item.monthly_amount, 0);
+  // What each paid month actually booked: "Check & Pay all" lets the amount differ from the
+  // schedule, so paid figures read the ledger. A month with no expense has no figure.
+  const booked = await getPaylaterBookedAmounts(
+    payments
+      .map((p) => p.expense_txn_id)
+      .filter((id): id is number => id != null)
+  );
+  const paymentsByItem = new Map<number, Record<string, number | null>>();
+  for (const p of payments) {
+    const record = paymentsByItem.get(p.item_id) ?? {};
+    record[p.month] =
+      p.expense_txn_id != null ? (booked.get(p.expense_txn_id) ?? null) : null;
+    paymentsByItem.set(p.item_id, record);
+  }
+
   const paid = active
     .filter((item) => paidByItem.get(item.id)?.has(monthKey))
-    .reduce((sum, item) => sum + item.monthly_amount, 0);
+    .reduce(
+      (sum, item) =>
+        sum + (paymentsByItem.get(item.id)?.[monthKey] ?? item.monthly_amount),
+      0
+    );
+
+  const drop = nextDrop(items, monthKey);
+
+  function toRow(item: PaylaterItem): Row {
+    const record = paymentsByItem.get(item.id) ?? {};
+    const total = totalMonths(item);
+    const paidInRange = Object.keys(record).filter(
+      (m) => m >= item.first_month_date && m <= item.last_month_date
+    ).length;
+    return {
+      item,
+      payments: record,
+      totalMonths: total,
+      monthsLeft: Math.max(0, total - paidInRange),
+    };
+  }
 
   /**
    * Sort: single-month items first, then most months still owed, then shorter total schedule.
@@ -105,8 +140,6 @@ export default async function PaylaterPage({
   const finishedEarlier = items.filter(
     (item) => item.last_month_date < monthKey
   ).length;
-
-  const defaultWalletId = wallets[0]?.id ?? null;
 
   return (
     <div className="space-y-4 privacy-scope">
@@ -156,11 +189,6 @@ export default async function PaylaterPage({
         </p>
       </section>
 
-      <AddInstallmentSheet
-        providers={providers}
-        defaultMonth={monthKey.slice(0, 7)}
-      />
-
       {populated.length === 0 ? (
         <div className="rounded-[var(--radius-card)] bg-white px-5 py-8 text-center text-[14px] text-ink-500 shadow-[var(--shadow-xs)]">
           <p>No installments running in {formatMonth(monthKey)}.</p>
@@ -176,105 +204,33 @@ export default async function PaylaterPage({
           )}
         </div>
       ) : (
-        <>
-          {/*
-            `rank()` encodes a real opinion — closest to finishing floats up — and until now the
-            user had no way to know the order meant anything (atlas-ux-plan-manage-pages.md,
-            Installments UX #7).
-          */}
-          <p className="text-[13px] text-ink-300">
-            Sorted by what&rsquo;s closest to finishing.
-            {finishedEarlier > 0 && (
-              <>
-                {" "}
-                {finishedEarlier}{" "}
-                {finishedEarlier === 1 ? "schedule" : "schedules"} finished before{" "}
-                {formatMonth(monthKey)}.
-              </>
-            )}
-          </p>
-
-          {populated.map((group) => {
-          const unpaid = group.items.filter(
-            (item) => !paidByItem.get(item.id)?.has(monthKey)
-          );
-          const paidCount = group.items.length - unpaid.length;
-
-          return (
-            <section key={group.id}>
-              <div className="mb-2 flex items-baseline justify-between gap-2">
-                <h2 className="label">{group.name}</h2>
-                {/*
-                  The header totals only what is UNPAID, but the list below shows every item in
-                  the group — a header reading "Rp 0 left" over four cards needed the second half
-                  of the sentence (atlas-ux-plan-manage-pages.md, Installments UX #8).
-                */}
-                <span className="text-[12px] font-semibold text-ink-500 tabular-nums">
-                  {formatRupiah(
-                    unpaid.reduce((sum, i) => sum + i.monthly_amount, 0)
-                  )}{" "}
-                  left
-                  {paidCount > 0 && ` · ${paidCount} paid`}
-                </span>
-              </div>
-
-              {unpaid.length > 1 && (
-                <details className="mb-2 overflow-hidden rounded-[var(--radius-card)] bg-sage-100">
-                  <summary className="px-4 py-3 text-[14px] font-semibold text-forest-800">
-                    Pay all {unpaid.length} in {group.name}
-                  </summary>
-                  <form action={payPaylaterMonths} className="space-y-2 p-4 pt-0">
-                    <input type="hidden" name="month" value={monthKey} />
-                    <input
-                      type="hidden"
-                      name="item_ids"
-                      value={unpaid.map((i) => i.id).join(",")}
-                    />
-                    <select
-                      name="wallet_id"
-                      defaultValue={defaultWalletId ?? ""}
-                      aria-label="Pay from wallet"
-                      className="field"
-                    >
-                      <option value="">Choose a wallet</option>
-                      {wallets.map((w) => (
-                        <option key={w.id} value={String(w.id)}>
-                          {w.name}
-                        </option>
-                      ))}
-                    </select>
-                    <input
-                      type="date"
-                      name="occurred_on"
-                      defaultValue={todayISO()}
-                      aria-label="Payment date"
-                      className="field"
-                    />
-                    <SubmitButton className="btn btn-primary btn-sm w-full">
-                      Record {unpaid.length} payments
-                    </SubmitButton>
-                  </form>
-                </details>
-              )}
-
-              <div className="space-y-2">
-                {group.items.map((item) => (
-                  <PaylaterItemCard
-                    key={item.id}
-                    item={item}
-                    monthKey={monthKey}
-                    paidMonths={paidByItem.get(item.id) ?? new Set()}
-                    wallets={wallets}
-                    providers={providers}
-                    defaultWalletId={defaultWalletId}
-                  />
-                ))}
-              </div>
-            </section>
-          );
-          })}
-        </>
+        <div className="space-y-3">
+          {populated.map((group) => (
+            <ProviderCard
+              // A new month is a new card: no half-filled sheet carries over.
+              key={`${group.id}-${monthKey}`}
+              name={group.name}
+              rows={group.items.map(toRow)}
+              monthKey={monthKey}
+              wallets={wallets}
+              providers={providers}
+            />
+          ))}
+        </div>
       )}
+
+      {drop && (
+        <p className="text-center text-[13px] text-ink-500">
+          Drops to{" "}
+          <span className="tabular-nums">{formatRupiah(drop.total)}</span> in{" "}
+          {formatMonth(drop.month)}
+        </p>
+      )}
+
+      <AddInstallmentSheet
+        providers={providers}
+        defaultMonth={monthKey.slice(0, 7)}
+      />
     </div>
   );
 }

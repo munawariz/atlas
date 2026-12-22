@@ -23,6 +23,7 @@ import {
   getBudgetsForMonth,
   getCategories,
   getMonthTransactions,
+  getPaylaterBookedAmounts,
   getPaylaterItems,
   getPaylaterPayments,
   getPaylaterProviders,
@@ -933,7 +934,7 @@ function Legend({
   );
 }
 
-function InstallmentsTab({
+async function InstallmentsTab({
   monthKey,
   items,
   payments,
@@ -945,9 +946,22 @@ function InstallmentsTab({
   providers: Awaited<ReturnType<typeof getPaylaterProviders>>;
 }) {
   const active = items.filter((item) => itemActiveIn(item, monthKey));
-  const paidIds = new Set(
-    payments.filter((p) => p.month === monthKey).map((p) => p.item_id)
+  const thisMonth = payments.filter((p) => p.month === monthKey);
+  const paidIds = new Set(thisMonth.map((p) => p.item_id));
+  // A payment can book a different figure from the schedule, so paid rows read the ledger.
+  const booked = await getPaylaterBookedAmounts(
+    thisMonth
+      .map((p) => p.expense_txn_id)
+      .filter((id): id is number => id != null)
   );
+  const paidAmount = new Map(
+    thisMonth.map((p) => [
+      p.item_id,
+      p.expense_txn_id != null ? booked.get(p.expense_txn_id) : undefined,
+    ])
+  );
+  const amountOf = (item: (typeof items)[number]) =>
+    paidAmount.get(item.id) ?? item.monthly_amount;
 
   // Group by provider in provider sort order; anything unassigned trails in "Other".
   const groups = providers.map((provider) => ({
@@ -982,9 +996,11 @@ function InstallmentsTab({
   return (
     <div className="space-y-4">
       {populated.map((group) => {
-        const total = group.items.reduce((sum, i) => sum + i.monthly_amount, 0);
         const paid = group.items
           .filter((i) => paidIds.has(i.id))
+          .reduce((sum, i) => sum + amountOf(i), 0);
+        const owed = group.items
+          .filter((i) => !paidIds.has(i.id))
           .reduce((sum, i) => sum + i.monthly_amount, 0);
 
         return (
@@ -992,7 +1008,7 @@ function InstallmentsTab({
             <div className="mb-4 flex items-baseline justify-between gap-2">
               <h2 className="label">{group.name}</h2>
               <span className="text-[12px] font-semibold text-ink-500 tabular-nums">
-                {formatRupiah(paid)} paid · {formatRupiah(total - paid)} owed
+                {formatRupiah(paid)} paid · {formatRupiah(owed)} owed
               </span>
             </div>
 
@@ -1017,7 +1033,7 @@ function InstallmentsTab({
                       paidIds.has(item.id) ? "text-ink-300" : "text-ink-900"
                     }`}
                   >
-                    {formatRupiah(item.monthly_amount)}
+                    {formatRupiah(amountOf(item))}
                   </span>
                 </div>
               ))}

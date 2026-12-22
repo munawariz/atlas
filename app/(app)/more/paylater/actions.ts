@@ -185,7 +185,9 @@ export async function payPaylaterMonth(formData: FormData): Promise<void> {
       .select("id")
       .maybeSingle();
 
-    expenseTxnId = created ? Number(created.id) : null;
+    // No expense, no "paid" mark: otherwise the month reads settled with nothing booked.
+    if (!created) return;
+    expenseTxnId = Number(created.id);
   }
 
   await sb.from("paylater_payments").insert({
@@ -221,21 +223,30 @@ export async function unpayPaylaterMonth(formData: FormData): Promise<void> {
 }
 
 /**
- * Pay every unpaid item in a provider group for a month, in one go.
+ * Pay the ticked items of a provider for a month, in one go ("Check & Pay all").
+ *
+ * Each row carries its own `amount_<id>`, so this month's bill can differ from the schedule.
+ * Only the booked expense takes the edited figure; the item's monthly amount is left alone.
  *
  * Months already marked paid are SKIPPED, so re-running this never double-books. Booked as
  * TWO bulk inserts (all expenses, then all payment rows) rather than delegating per item —
  * paying ten items used to cost ten full pay pipelines.
  */
-export async function payPaylaterMonths(formData: FormData): Promise<void> {
+export async function payPaylaterMonths(
+  _prev: InstallmentState,
+  formData: FormData
+): Promise<InstallmentState> {
   const month = monthDate(formData.get("month"));
-  if (!month) return;
+  if (!month) return { error: "Pick a month." };
 
-  const ids = String(formData.get("item_ids") ?? "")
-    .split(",")
-    .map((v) => parseInt(v, 10))
+  const ids = formData
+    .getAll("item_ids")
+    .map((v) => parseInt(String(v), 10))
     .filter((n) => Number.isFinite(n) && n > 0);
-  if (ids.length === 0) return;
+  if (ids.length === 0) return { error: "Tick at least one item." };
+  if (ids.some((id) => digits(formData.get(`amount_${id}`)) <= 0)) {
+    return { error: "Enter an amount for every ticked item." };
+  }
 
   const walletId = optInt(formData.get("wallet_id"));
   const occurredOn = text(formData.get("occurred_on")) || month;
@@ -252,7 +263,7 @@ export async function payPaylaterMonths(formData: FormData): Promise<void> {
     .filter((id) => !alreadyPaid.has(id))
     .map((id) => items.find((i) => i.id === id))
     .filter((i): i is PaylaterItem => i != null);
-  if (toPay.length === 0) return;
+  if (toPay.length === 0) return { error: "Those are already paid." };
 
   // Resolve each distinct provider's category ONCE — resolveProviderCategory can itself cost
   // several queries (and may create the category on first use).
@@ -276,7 +287,7 @@ export async function payPaylaterMonths(formData: FormData): Promise<void> {
       toPay.map((item) => ({
         occurred_on: occurredOn,
         type: "expense",
-        amount: item.monthly_amount,
+        amount: digits(formData.get(`amount_${item.id}`)),
         description: item.item,
         category_id:
           item.provider_id != null
@@ -287,15 +298,25 @@ export async function payPaylaterMonths(formData: FormData): Promise<void> {
       }))
     )
     .select("id");
-  if (error) return;
+  if (error) return { error: "Could not record those payments." };
 
-  await sb.from("paylater_payments").insert(
+  const { error: linkError } = await sb.from("paylater_payments").insert(
     toPay.map((item, i) => ({
       item_id: item.id,
       month,
       expense_txn_id: created?.[i] ? Number(created[i].id) : null,
     }))
   );
+  if (linkError) {
+    // Most likely a double submit hitting unique(item_id, month): take the expenses back out.
+    await sb
+      .from("transactions")
+      .delete()
+      .in("id", (created ?? []).map((c) => Number(c.id)));
+    revalidateInstallments();
+    return { error: "Could not record those payments." };
+  }
 
   revalidateInstallments();
+  return { ok: true, nonce: Date.now() };
 }

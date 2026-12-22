@@ -731,6 +731,26 @@ export const getPaylaterPayments = cache(async (): Promise<PaylaterPayment[]> =>
   return (data ?? []) as PaylaterPayment[];
 });
 
+/**
+ * What each installment payment actually booked, keyed by expense txn id. A payment can differ
+ * from the item's monthly amount, so "already paid" has to read the ledger.
+ */
+export async function getPaylaterBookedAmounts(
+  txnIds: number[]
+): Promise<Map<number, number>> {
+  const amounts = new Map<number, number>();
+  const sb = supabaseServer();
+  for (let i = 0; i < txnIds.length; i += 200) {
+    const { data, error } = await sb
+      .from("transactions")
+      .select("id, amount")
+      .in("id", txnIds.slice(i, i + 200));
+    if (error) throw error;
+    for (const row of data ?? []) amounts.set(Number(row.id), Number(row.amount));
+  }
+  return amounts;
+}
+
 export const getLoans = cache(async (): Promise<Loan[]> => {
   const sb = supabaseServer();
   const { data, error } = await sb

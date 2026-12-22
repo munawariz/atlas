@@ -16,7 +16,7 @@ export default function AddInstallmentSheet({
   defaultMonth: string;
 }) {
   return (
-    <FormSheet triggerLabel="Add an installment" title="Add an installment">
+    <FormSheet triggerLabel="+ Add installment" title="Add an installment">
       {(close) => (
         <AddInstallmentForm
           providers={providers}
