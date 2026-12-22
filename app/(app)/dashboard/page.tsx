@@ -129,8 +129,8 @@ export default async function DashboardPage({
   // Bond coupons waiting on a decision. Same rule: today's view only, and nothing books itself.
   const couponsDue = day === today ? await getCouponsDue(addDays(today, 6)) : [];
 
-  // A credit card is a wallet that runs negative (lib/creditCards.ts). The home net worth
-  // leaves cards out — it is the cash you hold — and what is owed is shown on its own below.
+  // A credit card is a wallet that runs negative (lib/creditCards.ts). Home net worth is the
+  // money in the wallets minus what is owed on cards; the wallet chips leave cards out.
   const cardWalletIds = new Set(creditCards.map((c) => c.wallet_id));
   const cashWallets = wallets.filter((w) => !cardWalletIds.has(w.id));
   const cardWallets = wallets.filter((w) => cardWalletIds.has(w.id));
@@ -145,10 +145,11 @@ export default async function DashboardPage({
   const balances = new Map(startBalances);
   let dayDelta = 0;
 
-  // Card wallets are skipped, so a swipe does not move net worth and paying the bill does.
+  // Card wallets count with their negative balance, so a swipe lowers net worth and paying
+  // the bill leaves it where it is.
   const sumCash = (map: Map<number, number>) => {
     let total = 0;
-    for (const [walletId, value] of map) if (!cardWalletIds.has(walletId)) total += value;
+    for (const value of map.values()) total += value;
     return total;
   };
 
@@ -166,7 +167,7 @@ export default async function DashboardPage({
   // 30 daily points ending on the selected day, same rule as the number above. One pass over
   // the transactions since day-29 (plus last month's when the window crosses a month edge).
   const spark =
-    cashWallets.length === 0
+    wallets.length === 0
       ? []
       : netWorthSeries({
           startBalances: sparkNeedsPrev && prevStartBalances ? prevStartBalances : startBalances,
@@ -380,7 +381,7 @@ export default async function DashboardPage({
                 </div>
                 <Link
                   href="/charts"
-                  aria-label="Open charts"
+                  aria-label="Open review"
                   className="-mr-2 -mt-2 inline-flex h-11 w-11 items-center justify-center rounded-full text-forest-200 no-underline transition-colors hover:bg-hero-hover"
                 >
                   <LineChart size={20} />
@@ -475,7 +476,7 @@ export default async function DashboardPage({
                             style={{ color: "var(--color-forest-100)" }}
                           />
                           <span className="flex-1" style={{ color: "var(--color-forest-100)" }}>
-                            {cardsOwed < 0 ? "Credit cards in credit" : "Credit cards owed"}
+                            {cardsOwed < 0 ? "Card credit, included above" : "Card debt, already subtracted"}
                           </span>
                           <span className="font-bold text-white tabular-nums">
                             {formatRupiah(Math.abs(cardsOwed))}

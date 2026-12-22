@@ -1,7 +1,7 @@
 // Net worth at the end of each of the last N days, for the Home sparkline.
 //
 // Same rule as the hero number (ATLAS.md §3.3): start-of-period wallet balances, then walk the
-// transactions in order with `bump`, summing cash wallets only (credit cards excluded). Pure
+// transactions in order with `bump`, summing whatever `sumCash` counts (Home: every wallet, so card debt is subtracted). Pure
 // and dependency-injected so it can be tested without a database.
 
 export interface SeriesTxn {
