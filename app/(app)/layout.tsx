@@ -6,9 +6,6 @@ import PrivacyToggle from "@/components/PrivacyToggle";
 import RouteProgress from "@/components/RouteProgress";
 import {
   getCategories,
-  getCategoryGroups,
-  getGroupMembers,
-  getRecentCategoryIds,
   getRecurringEntries,
   getWallets,
 } from "@/lib/data";
@@ -20,15 +17,12 @@ import { getSettings, mappedWalletId } from "@/lib/settings";
 
 // The Add sheet lives in the tab bar, so every page needs its options at hand. Fetching
 // them here — behind Suspense — rather than in the layout body keeps the shell synchronous:
-// header, nav and the page skeleton stream immediately instead of waiting on six queries.
+// header, nav and the page skeleton stream immediately instead of waiting on its queries.
 async function NavWithOptions() {
-  const [wallets, categories, groups, members, recentCategoryIds, recurring, settings, etf, bond, crypto, forex] =
+  const [wallets, categories, recurring, settings, etf, bond, crypto, forex] =
     await Promise.all([
       getWallets(),
       getCategories(),
-      getCategoryGroups(),
-      getGroupMembers(),
-      getRecentCategoryIds(),
       getRecurringEntries(),
       getSettings(),
       getEtfAddOptions(),
@@ -41,9 +35,6 @@ async function NavWithOptions() {
     <BottomNav
       wallets={wallets}
       categories={categories}
-      groups={groups}
-      members={members}
-      recentCategoryIds={recentCategoryIds}
       recurring={recurring}
       stockWalletId={mappedWalletId(settings, wallets, "wallet_stock")}
       etfWalletId={mappedWalletId(settings, wallets, "wallet_etf")}

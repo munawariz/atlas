@@ -243,43 +243,6 @@ export async function getCategories(includeArchived = false): Promise<Category[]
   return includeArchived ? all : all.filter((c) => !c.archived);
 }
 
-/**
- * The distinct categories of the latest ledger entries, newest first — the Add sheet's
- * "Recent" tab. "Latest" means latest ENTERED (id order), not latest dated, so what you
- * just added is always at the front.
- */
-export const getRecentCategoryIds = cache(async (limit = 5): Promise<number[]> => {
-  const sb = supabaseServer();
-
-  // Exact latest-entered-wins aggregate via the fn_recent_category_ids RPC; the legacy
-  // fallback approximates it from the newest 60 rows.
-  const { data: recent, error: rpcError } = await sb.rpc("fn_recent_category_ids", {
-    p_limit: limit,
-  });
-  if (!rpcError) {
-    return ((recent ?? []) as { category_id: number }[]).map((r) =>
-      Number(r.category_id)
-    );
-  }
-  if (!isMissingFunction(rpcError)) throw rpcError;
-
-  const { data, error } = await sb
-    .from("transactions")
-    .select("category_id")
-    .not("category_id", "is", null)
-    .order("id", { ascending: false })
-    .limit(60);
-  if (error) throw error;
-
-  const ids: number[] = [];
-  for (const row of (data ?? []) as { category_id: number }[]) {
-    if (ids.includes(row.category_id)) continue;
-    ids.push(row.category_id);
-    if (ids.length >= limit) break;
-  }
-  return ids;
-});
-
 // Both group readers tolerate a missing table so the app keeps working against a database
 // that has not had the groups migration run yet — the Add sheet just shows no groups.
 const fetchAllCategoryGroups = unstable_cache(

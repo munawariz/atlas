@@ -12,8 +12,6 @@ import type { CryptoAddOptions } from "@/lib/crypto";
 import type { ForexAddOptions } from "@/lib/forex";
 import type {
   Category,
-  CategoryGroup,
-  CategoryGroupMember,
   RecurringEntry,
   Wallet,
 } from "@/lib/types";
@@ -52,9 +50,6 @@ const SLOTS: Slot[] = [
 export default function BottomNav({
   wallets = [],
   categories = [],
-  groups = [],
-  members = [],
-  recentCategoryIds = [],
   recurring = [],
   stockWalletId = null,
   etfWalletId = null,
@@ -68,9 +63,6 @@ export default function BottomNav({
 }: {
   wallets?: Wallet[];
   categories?: Category[];
-  groups?: CategoryGroup[];
-  members?: CategoryGroupMember[];
-  recentCategoryIds?: number[];
   recurring?: RecurringEntry[];
   stockWalletId?: number | null;
   etfWalletId?: number | null;
@@ -86,10 +78,14 @@ export default function BottomNav({
   const pathname = usePathname() || "";
   const [addOpen, setAddOpen] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
+  const [reviewDue, setReviewDue] = useState(false);
 
   useEffect(() => {
     if (loading) return;
-    const openAdd = () => setAddOpen(true);
+    const openAdd = () => {
+      setReviewDue(true);
+      setAddOpen(true);
+    };
     window.addEventListener(OPEN_ADD_EVENT, openAdd);
     return () => window.removeEventListener(OPEN_ADD_EVENT, openAdd);
   }, [loading]);
@@ -116,7 +112,11 @@ export default function BottomNav({
               <button
                 key={slot.href}
                 type="button"
-                onClick={() => !loading && setAddOpen(true)}
+                onClick={() => {
+                  if (loading) return;
+                  setReviewDue(false);
+                  setAddOpen(true);
+                }}
                 aria-label="Add a transaction"
                 aria-haspopup="dialog"
                 aria-expanded={addOpen}
@@ -174,9 +174,6 @@ export default function BottomNav({
           <AddSheet
             wallets={wallets}
             categories={categories}
-            groups={groups}
-            members={members}
-            recentCategoryIds={recentCategoryIds}
             recurring={recurring}
             stockWalletId={stockWalletId}
             etfWalletId={etfWalletId}
@@ -187,6 +184,7 @@ export default function BottomNav({
             crypto={crypto}
             forex={forex}
             open={addOpen}
+            reviewDue={reviewDue}
             onClose={() => setAddOpen(false)}
           />
 

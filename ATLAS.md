@@ -150,22 +150,24 @@ direction is implied by `type`. Six types:
 `withdrawal` is the inverse of `saving`/`investment` — it is *not* income. In the UI it is
 labeled **"Withdraw"**.
 
-### 3.1b Category groups — what the Add sheet leads with
+### 3.1b Category groups
 
 Categories keep their hard `kind` (income/expense/saving/investment), but users also organize
 them into **groups** — named collections free to mix kinds ("Daily Life" can hold Groceries
 (expense), Cashback (income) and Emergency Fund (saving)). A category can belong to **any
 number of groups**; membership lives in a `category_group_members` join table.
 
-The Add sheet's picker is a horizontally scrollable **tab row right below the date**:
-**Recent** (distinct categories of the latest entries by id, max 5 — the default tab) ·
-**Favorite** (categories with `is_favorite`, starred on More → Categories) · one tab per
-user group · **All** (every active category, kinds kept together). Tapping a category
-**derives the transaction type from its kind** — so the user never picks a type — and the
-wallet step follows the money: expense/saving/investment ask for the **From** wallet, income
-asks for the **To** wallet. Transfers and withdrawals are not in the Add sheet — they live in
-their own **Move sheet** (`components/MoveSheet.tsx`), opened from the tab bar's fourth slot
-(which replaced Budget; Budgets is reached via More).
+The Add sheet is one screen, usable with the keyboard open: date chips (**Today** default ·
+**Yesterday** · **Other**), the amount, the **favorite** categories (`is_favorite`, starred on
+More → Categories; at most two rows) with **All…** opening the full list grouped by kind with
+search (shown directly when there are no favorites), one **From** / **To** button that
+remembers the wallet last used on this device (`ft_add_wallet`), an optional note, and
+**Save** or **Save + next** (keeps date and wallet). Choosing a category **derives the
+transaction type from its kind**: expense/saving/investment ask **From**, income asks **To**.
+Trade, USD and Forex are text links under the form. Due recurring entries sit in a collapsed
+**Drafts** row. Groups stay stored and managed on Categories, but the sheet no longer lists
+them. Transfers and withdrawals live in their own **Move sheet** (`components/MoveSheet.tsx`),
+opened from the tab bar's fourth slot (which replaced Budget; Budgets is reached via More).
 
 ### 3.2 Wallets vs buckets
 
@@ -319,10 +321,10 @@ alter table categories add column if not exists period text not null default 'mo
 -- Marks an expense category as an installment category (one per paylater provider), so the
 -- stats page can separate installment spend from normal spend.
 alter table categories add column if not exists is_installment boolean not null default false;
--- Favorites float to their own tab in the Add sheet's category picker (§3.1b).
+-- Favorites are the Add sheet's category chips (§3.1b).
 alter table categories add column if not exists is_favorite boolean not null default false;
 
--- Groups: user-named, mixed-kind collections of categories that drive the Add sheet (§3.1b).
+-- Groups: user-named, mixed-kind collections of categories (§3.1b).
 create table if not exists category_groups (
   id bigint generated always as identity primary key,
   name text not null unique,
@@ -1428,7 +1430,7 @@ takes an ISO code, name, and an optional opening balance **with its IDR cost** (
 wallet-less opening `buy`). Converting and spending happen from the Add sheet, not on this page.
 Finally a month-grouped history log: Buy / Sell / **Spent** (spend rows show category + rupiah value).
 
-**Add sheet > Forex pill** (`components/AddForexForm.tsx`, options from `getForexAddOptions`):
+**Add sheet > Forex link** (`components/AddForexForm.tsx`, options from `getForexAddOptions`):
 - *Convert*: currency, Buy|Sell, rupiah and foreign amounts, wallet, date. The rate is derived
   (rupiah / foreign) and read-only. Same ledger rows and average-cost rules as before.
 - *Spend in CUR* (`spendForex`): foreign amount, expense category, optional note, date. Lowers the
