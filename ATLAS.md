@@ -916,15 +916,7 @@ Central read layer.
   **ascending by effective_from** so the last write into the Map wins. Tolerate error code
   `42P01` (table not migrated).
 - `getPaylaterItems / getPaylaterPayments / getPaylaterProviders / getLoans / getLoanPayments`.
-- `getChartData()` — **one pass over the whole ledger** producing `months`, `flows`
-  (income/expense/saving/investment per month), `dailyFlows` (per active day, for the 1-month
-  view), `catTotals` (per month+category+kind), `catEntries` (per month+category+**normalized
-  description**, with `count`/`total`/`max` so identical notes collapse and the payload stays
-  small), and `networth` (opening baseline + cumulative monthly deltas). Transfers excluded,
-  **except balance Adjustments** (one-sided transfers tagged `Adjustment`, see §Adjustments), which
-  `adjustmentMonthDeltas()` adds to the net-worth delta only (the `fn_chart_data` RPC is unchanged).
-  A `withdrawal` **nets against its bucket's kind** (`f[kind] -= amount`) rather than counting
-  as its own flow.
+- `getAllTransactions()` — the whole ledger, oldest id first, for the Review page.
 - `getSavingsBuckets(asOf?)` — cumulative per-bucket `contributed`/`withdrawn`/`balance`. Uses
   **active categories only**, so an archived bucket (e.g. a legacy "Forex Yen") can't double-count
   against the Forex module.
@@ -1209,7 +1201,7 @@ app/
     add/                  page.tsx · AddForm.tsx · actions.ts
     dashboard/            page.tsx · StatsTabs · InstallmentsTab · SavingInvestmentTab · SpendBreakdown
     history/              page.tsx · HistoryClient.tsx · actions.ts · [id]/{page,EditForm,ForexEditForm}
-    charts/               page.tsx · ChartsClient.tsx
+    charts/               page.tsx (Review)
     savings/page.tsx      redirect → /dashboard?tab=saving
     balances/page.tsx     redirect → /more/wallets
     stocks/               page.tsx · actions.ts (trades are recorded from the Add sheet: components/AddTradeForm.tsx)
@@ -1262,7 +1254,9 @@ all three panels are server-rendered and passed as props):
    (`deriveWalletBalances(prevMonthKey)`) plus this month's moves up to and including the selected
    day. Shows the day's ▲/▼ delta, a 2-column per-wallet grid, and — if any forex holdings — a
    separate "Forex · in IDR" block (units as of that day, the day's unit change, live rate,
-   explicitly labeled *separate* from net worth). Corner controls: `PrivacyToggle` + a Charts link.
+   explicitly labeled *separate* from net worth). Credit card debt is subtracted from the headline
+   (and the sparkline and day delta) and named on its own line; the wallet grid leaves cards out.
+   Corner controls: `PrivacyToggle` + a Review link.
    Empty state links to `/more/wallets`.
 2. **Spent this day** — a `<details>` whose summary is the day's total spend (plus income earned)
    and which expands into the day's expense list.
@@ -1316,24 +1310,25 @@ reverts and re-books, since a sell's cost basis depends on the rest of the log);
 `EditForm` (reuses `TxnFields`). Save/delete `redirect()` back to `/history?m=<that row's month>`
 so you land where you were, not on the current month.
 
-### `/charts`
-Server loads `getChartData()` once. `ChartsClient` (client, hand-rolled SVG — **no chart library**):
-- **Sticky range bar** pinned below the app header at
-  `top: calc(env(safe-area-inset-top) + 3.25rem)` with a solid `bg-ink`. Presets `1M / 3M / 6M /
-  12M / All` are the N months **ending at an anchor month** (a dropdown), plus a `Custom` from→to
-  pair. `lo`/`hi` are normalized so From-after-To still works.
-- **Net worth** area chart with the delta over the window (includes one leading point before the
-  window so the area has a baseline).
-- **Cash flow** multi-line chart with a tappable legend to isolate a series. In **1M mode it zooms
-  to per-day points across the whole month**, zero-filled.
-- **Category breakdown** for the chosen kind and scope, tappable to drill down.
-- **Drilldown**: a pie of that category's composition by description (top 7 + "Other"), total,
-  avg/month over active months, entry count, biggest single transaction, and the most frequent
-  entry (skipping blank notes).
-- **Category-over-time**: pick any category with activity (grouped by kind) and trace it
-  month-by-month, zero-filled, with total / average / peak month.
+### `/charts` — "Review"
+Server-rendered semester review (no client component; expanders are `<details>`). Range comes from
+`?from=YYYY-MM&to=YYYY-MM`, default the current calendar semester, clamped by `clampRange` to the
+first month after `opening_month` through the current semester. Arrows step by semester; "Other
+range" is a GET form. `lib/reviewData.ts#getReviewInput` reads the rows, `lib/review.ts` (pure,
+tested by `scripts/test-review.mjs`) does the maths.
 
-Palette: `#f85149 #e3b341 #58a6ff #a371f7 #3fb950 #db61a2 #f0883e #56d364 #79c0ff #d2a8ff`.
+- **Total worth** = wallets (cards negative) + saving buckets + stocks/ETF/crypto/forex at average
+  cost + money owed to you − unpaid installments. Only this page shows it.
+- **Past days are estimates** (marked `≈`): installments have no purchase date and loans no
+  creation date, so each counts from the month of its first scheduled payment. Today counts all.
+- Investment categories mapped to a trade log (`cat_stock/crypto/etf/forex`) are valued from the
+  log, not the ledger bucket. Money invested under a since-removed category counts as savings until
+  an unlinked Forex buy (`txn_id` null) claims it.
+- **Why it changed**: Earned (no loan collections or forex rows) − everyday spending − new
+  installment purchases (lent-on items excluded) − trading losses + Other (the remainder).
+- **Where it went**: everyday = expenses except installment payments, lending and losses. Compared
+  with the previous period of the same length, same number of days while in progress; no
+  comparison if the records don't cover it. Budget status is over/within by month.
 
 ### `/savings` (removed)
 The standalone Savings page is gone. `/savings` is now only a redirect to
@@ -1447,7 +1442,7 @@ Finally a month-grouped history log: Buy / Sell / **Spent** (spend rows show cat
 A settings list: Expected cashflow, then two collapsible groups —
 **Accounts** (Wallets · Credit cards) and **Investment** (Stocks · Bonds ·
 Crypto · ETF · Forex), each summary listing what it holds — then Budgets · My Installment ·
-Lending · Categories · Charts · Settings. Backup snapshot and Log out live in Settings.
+Lending · Categories · Review · Settings. Backup snapshot and Log out live in Settings.
 
 ### `/more/budgets`
 Month-scoped, tabbed by kind (Expense / Income / Saving). Header card shows **Expected cashflow /mo**
@@ -1571,8 +1566,8 @@ with `loan_meta` keeps booked history, except that a wallet loan with nothing co
 expense; a paylater loan asks whether to delete the installment too (booked payments stay). Older
 loans without metadata still delete their collection income, as before.
 
-Lending does not count in net worth (wallets only): a wallet loan lowers it until repaid. The
-year snapshot's tracked total does add money owed to you.
+Lending does not count in Home net worth (wallets only): a wallet loan lowers it until repaid. The
+year snapshot's tracked total and Review's total worth do add money owed to you.
 
 ### `/more/settings`
 Top to bottom: **Appearance** (System / Light / Dark, `lib/theme.ts`), **Privacy** ("Hide amounts on open", off by default), **Data** (the Backup snapshot
@@ -1711,7 +1706,7 @@ so a TLS reverse proxy must sit in front.
 10. Paylater (providers → items → payments), Loans.
 11. `lib/stocks.ts` → `/stocks` → `/stocks/targets`; `lib/bonds.ts` → `/bonds`;
     `lib/crypto.ts` → `/crypto`; `lib/forex.ts` → `/more/forex`.
-12. `lib/data.ts#getChartData` → `/charts`.
+12. `lib/review.ts` + `lib/reviewData.ts` → `/charts`.
 13. `lib/snapshot.ts` → `/snapshot` → `/backup`.
 14. PWA (manifest, `sw.js`, `offline.html`, icons), then Dockerfile + compose, then README.
 
@@ -1744,7 +1739,7 @@ so a TLS reverse proxy must sit in front.
 - [ ] Forex is visibly excluded from IDR net worth and shown on its own line.
 - [ ] A forex sell books cost basis back plus a realized Forex Profit/Loss row; editing one via
       History fully reverts and re-books.
-- [ ] Charts render with a single month of data, with 12+ months, and in 1M daily-zoom mode.
+- [ ] Review renders with one month and with 12+ months; "Why it changed" adds up to the change.
 - [ ] `/snapshot?year=` downloads a 9-sheet workbook whose Summary totals reconcile with the app.
 - [ ] Privacy toggle masks amounts with **zero layout shift** and no flash on reload.
 - [ ] Installs as a PWA; the app shell loads offline; the sticky header sticks on a long page.

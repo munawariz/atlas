@@ -6,7 +6,6 @@ import { supabaseServer, isMissingTable, isMissingFunction } from "./supabaseSer
 import { TAGS } from "./cacheTags";
 import { getSettings } from "./settings";
 import { todayISO } from "./format";
-import { ADJUSTMENT_NOTE, isAdjustment } from "./adjustment";
 import type {
   Budget,
   Category,
@@ -451,6 +450,14 @@ export async function getWalletTransactions(walletId: number): Promise<Transacti
   );
 }
 
+/** The whole ledger, oldest id first, for the Review page. */
+export async function getAllTransactions(): Promise<Transaction[]> {
+  const sb = supabaseServer();
+  return paginate<Transaction>(
+    () => sb.from("transactions").select("*") as unknown as QueryBuilder<Transaction>
+  );
+}
+
 export async function getTransaction(id: number): Promise<Transaction | null> {
   const sb = supabaseServer();
   const { data, error } = await sb
@@ -853,211 +860,4 @@ export async function getSavingsBuckets(asOf?: string): Promise<SavingsBucket[]>
   }
 
   return [...buckets.values()];
-}
-
-// =============================================================================
-// Chart data — ONE pass over the whole ledger
-// =============================================================================
-
-export interface MonthFlow {
-  income: number;
-  expense: number;
-  saving: number;
-  investment: number;
-}
-
-export interface CatEntry {
-  description: string;
-  count: number;
-  total: number;
-  max: number;
-}
-
-export interface ChartData {
-  /** Every month with activity, ascending. */
-  months: string[];
-  /** month -> flows. Transfers excluded throughout. */
-  flows: Record<string, MonthFlow>;
-  /** YYYY-MM-DD -> flows, for the 1-month daily zoom. Active days only. */
-  dailyFlows: Record<string, MonthFlow>;
-  /** month -> categoryId -> { kind, total } */
-  catTotals: Record<string, Record<number, { kind: CategoryKind; total: number }>>;
-  /** month -> categoryId -> normalized description -> aggregate */
-  catEntries: Record<string, Record<number, Record<string, CatEntry>>>;
-  /** month -> net worth at the end of that month. */
-  networth: Record<string, number>;
-}
-
-const EMPTY_FLOW = (): MonthFlow => ({
-  income: 0,
-  expense: 0,
-  saving: 0,
-  investment: 0,
-});
-
-/** Collapse whitespace so "Coffee  run" and "Coffee run" aggregate as one entry. */
-function normalizeDescription(value: string | null): string {
-  return String(value ?? "").trim().replace(/\s+/g, " ");
-}
-
-/** The aggregate halves of ChartData, before net worth is composed on top. */
-interface ChartAggregates {
-  flows: ChartData["flows"];
-  dailyFlows: ChartData["dailyFlows"];
-  catTotals: ChartData["catTotals"];
-  catEntries: ChartData["catEntries"];
-  /** month -> net-worth delta for that month (balance rule summed across wallets). */
-  monthDelta: Record<string, number>;
-}
-
-/**
- * Everything /charts needs.
- *
- * A `withdrawal` NETS AGAINST ITS BUCKET'S KIND (`flow[kind] -= amount`) rather than counting
- * as its own flow — taking money back out of a savings bucket reduces that month's saving, it
- * is not income.
- *
- * The aggregates come from the `fn_chart_data` RPC (one round trip, 0002_perf_rpc.sql) when
- * it exists, else from the legacy paginated scan of the whole ledger. Net worth is composed
- * in JS either way, so the opening-balance rule lives in exactly one place.
- */
-export async function getChartData(): Promise<ChartData> {
-  const sb = supabaseServer();
-
-  const { data, error } = await sb.rpc("fn_chart_data");
-  if (error && !isMissingFunction(error)) throw error;
-
-  const agg = !error && data ? (data as unknown as ChartAggregates) : await chartAggregatesLegacy();
-
-  // Both paths above treat every transfer as wallet-to-wallet, so it nets to zero in net
-  // worth. A balance adjustment is a one-sided transfer: it really moves net worth, and
-  // nothing else in the chart (flows, categories) should see it.
-  for (const [month, delta] of Object.entries(await adjustmentMonthDeltas())) {
-    agg.monthDelta[month] = (agg.monthDelta[month] ?? 0) + delta;
-  }
-  return composeChartData(agg);
-}
-
-/** Net-worth movement per month from balance adjustments (lib/adjustment.ts). */
-async function adjustmentMonthDeltas(): Promise<Record<string, number>> {
-  const sb = supabaseServer();
-  const rows = await paginate<Transaction>(
-    () =>
-      sb
-        .from("transactions")
-        .select("*")
-        .eq("type", "transfer")
-        .eq("description", ADJUSTMENT_NOTE) as unknown as QueryBuilder<Transaction>
-  );
-
-  const deltas: Record<string, number> = {};
-  for (const row of rows) {
-    if (!isAdjustment(row)) continue;
-    const month = monthKeyOf(row.occurred_on);
-    deltas[month] = (deltas[month] ?? 0) + (row.dest_wallet_id != null ? row.amount : -row.amount);
-  }
-  return deltas;
-}
-
-/** Legacy single-pass JS scan — the fallback for an un-migrated database. */
-async function chartAggregatesLegacy(): Promise<ChartAggregates> {
-  const sb = supabaseServer();
-  const categories = await getCategories(true);
-  const kindOf = new Map(categories.map((c) => [c.id, c.kind]));
-
-  const rows = await paginate<Transaction>(
-    () => sb.from("transactions").select("*") as unknown as QueryBuilder<Transaction>
-  );
-
-  const flows: Record<string, MonthFlow> = {};
-  const dailyFlows: Record<string, MonthFlow> = {};
-  const catTotals: ChartData["catTotals"] = {};
-  const catEntries: ChartData["catEntries"] = {};
-  const monthDelta: Record<string, number> = {};
-
-  for (const row of rows) {
-    const month = monthKeyOf(row.occurred_on);
-    const day = row.occurred_on;
-
-    // --- Net worth delta: the balance rule again, summed across all wallets. Transfers are
-    //     wallet-to-wallet so they net to zero and are skipped entirely.
-    if (row.type === "income" || row.type === "withdrawal") {
-      if (row.dest_wallet_id != null) {
-        monthDelta[month] = (monthDelta[month] ?? 0) + row.amount;
-      }
-    } else if (row.type !== "transfer") {
-      if (row.source_wallet_id != null) {
-        monthDelta[month] = (monthDelta[month] ?? 0) - row.amount;
-      }
-    }
-
-    if (row.type === "transfer") continue;
-
-    flows[month] ??= EMPTY_FLOW();
-    dailyFlows[day] ??= EMPTY_FLOW();
-
-    if (row.type === "withdrawal") {
-      // Net against whichever bucket kind it came out of.
-      const kind = row.category_id != null ? kindOf.get(row.category_id) : undefined;
-      if (kind === "saving" || kind === "investment") {
-        flows[month][kind] -= row.amount;
-        dailyFlows[day][kind] -= row.amount;
-      }
-    } else {
-      flows[month][row.type] += row.amount;
-      dailyFlows[day][row.type] += row.amount;
-    }
-
-    // --- Per-category aggregates ------------------------------------------
-    if (row.category_id == null) continue;
-    const kind = kindOf.get(row.category_id);
-    if (!kind) continue;
-
-    const signed = row.type === "withdrawal" ? -row.amount : row.amount;
-
-    catTotals[month] ??= {};
-    catTotals[month][row.category_id] ??= { kind, total: 0 };
-    catTotals[month][row.category_id].total += signed;
-
-    // Identical notes collapse into one entry, which is what keeps this payload small enough
-    // to ship to the client.
-    const note = normalizeDescription(row.description);
-    catEntries[month] ??= {};
-    catEntries[month][row.category_id] ??= {};
-    const bucket = (catEntries[month][row.category_id][note] ??= {
-      description: note,
-      count: 0,
-      total: 0,
-      max: 0,
-    });
-    bucket.count += 1;
-    bucket.total += signed;
-    bucket.max = Math.max(bucket.max, row.amount);
-  }
-
-  return { flows, dailyFlows, catTotals, catEntries, monthDelta };
-}
-
-/** Net worth on top of the aggregates: opening baseline + cumulative monthly deltas. */
-async function composeChartData(agg: ChartAggregates): Promise<ChartData> {
-  const { flows, dailyFlows, catTotals, catEntries, monthDelta } = agg;
-
-  const openingMonth = await getOpeningMonth();
-  const opening = await getOpeningBalances();
-  const baseline = opening.reduce((sum, row) => sum + row.balance, 0);
-
-  const months = [
-    ...new Set([...Object.keys(flows), ...Object.keys(monthDelta), openingMonth]),
-  ].sort();
-
-  const networth: Record<string, number> = {};
-  let running = baseline;
-  for (const month of months) {
-    // Activity at or before the opening month is already inside the opening balances.
-    if (month > openingMonth) running += monthDelta[month] ?? 0;
-    networth[month] = running;
-    flows[month] ??= EMPTY_FLOW();
-  }
-
-  return { months, flows, dailyFlows, catTotals, catEntries, networth };
 }

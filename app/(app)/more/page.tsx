@@ -51,7 +51,7 @@ const MANAGE: Item[] = [
   { href: "/more/paylater", label: "Installments", hint: "What you owe each month", Icon: CreditCard },
   { href: "/more/loans", label: "Lending", hint: "Money other people owe you", Icon: Coins },
   { href: "/more/categories", label: "Categories", hint: "What your transactions get labelled with", Icon: FileText },
-  { href: "/charts", label: "Charts", hint: "Net worth, cash flow, categories", Icon: LineChart },
+  { href: "/charts", label: "Review", hint: "Total worth, debts, where money went", Icon: LineChart },
   { href: "/more/settings", label: "Settings", hint: "Appearance, privacy, backup, log out", Icon: Star },
 ];
 
