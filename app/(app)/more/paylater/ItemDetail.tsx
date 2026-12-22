@@ -63,6 +63,7 @@ export default function ItemDetail({
         <p className="text-[13px] text-ink-500">
           <span className="tabular-nums">{formatRupiah(item.monthly_amount)}</span> a
           month · {row.monthsLeft} of {row.totalMonths} months left
+          {row.forPerson && ` · for ${row.forPerson}`}
         </p>
         {item.note && <p className="text-[13px] text-ink-500">{item.note}</p>}
       </div>

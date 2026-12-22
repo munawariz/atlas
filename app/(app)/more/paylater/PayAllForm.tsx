@@ -80,6 +80,7 @@ export default function PayAllForm({
                   <span className="block text-[12px] text-ink-500">
                     {r.monthsLeft} of {r.totalMonths} months left
                     {r.monthsLeft === 1 && " · last month"}
+                    {r.forPerson && ` · for ${r.forPerson}`}
                   </span>
                 </span>
               </label>

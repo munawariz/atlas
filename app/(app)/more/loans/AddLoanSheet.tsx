@@ -1,126 +1,61 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useEffect, useState } from "react";
 import FormSheet from "@/components/FormSheet";
 import MoneyInput from "@/components/MoneyInput";
 import MonthPicker from "@/components/MonthPicker";
 import SubmitButton from "@/components/SubmitButton";
+import { todayISO } from "@/lib/format";
+import type { PaylaterProvider, Wallet } from "@/lib/types";
 import { addLoan, type LoanState } from "./actions";
-
-/**
- * The add-a-loan form, behind a `FormSheet` trigger (atlas-ux-plan-manage-pages.md C2).
- *
- * The `<details>` it replaces rendered its summary as plain semibold text — no chevron, no
- * button affordance — so "Add a loan" read as a section heading, and opening it shoved the loan
- * list 300px down the page.
- */
 
 const EMPTY: LoanState = {};
 
-export default function AddLoanSheet({ defaultMonth }: { defaultMonth: string }) {
+export default function AddLoanSheet(props: {
+  providers: PaylaterProvider[];
+  wallets: Wallet[];
+}) {
   return (
-    <FormSheet triggerLabel="Add a loan" title="Add a loan">
-      {(close) => <AddLoanForm defaultMonth={defaultMonth} onSaved={close} />}
+    <FormSheet triggerLabel="+ Add loan" title="Add loan">
+      {(close) => <AddLoanForm {...props} onSaved={close} />}
     </FormSheet>
   );
 }
 
 function AddLoanForm({
-  defaultMonth,
+  providers,
+  wallets,
   onSaved,
 }: {
-  defaultMonth: string;
+  providers: PaylaterProvider[];
+  wallets: Wallet[];
   onSaved: () => void;
 }) {
   const [state, formAction] = useActionState(addLoan, EMPTY);
-  const lastNonce = useRef<number | undefined>(undefined);
-
-  /**
-   * How the loan gets paid back, and the only thing that changes the shape of this form.
-   *
-   * A one-payment loan has no monthly rhythm, so asking which month collection *starts* is
-   * asking for a number the lender never agreed to. It gets an optional deadline instead —
-   * blank is a real answer, and the common one for money lent to a friend.
-   */
-  const [months, setMonths] = useState(1);
-  const once = months === 1;
-
+  const [source, setSource] = useState<"wallet" | "paylater">("wallet");
+  const [monthly, setMonthly] = useState(false);
+  const plan = source === "paylater" || monthly;
+  const month = todayISO().slice(0, 7);
   useEffect(() => {
-    if (!state.ok || !state.nonce || state.nonce === lastNonce.current) return;
-    lastNonce.current = state.nonce;
-    onSaved();
-  }, [state, onSaved]);
+    if (state.ok) onSaved();
+  }, [state.nonce]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <form action={formAction} className="space-y-3">
+    <form
+      action={formAction}
+      // Keeps what was typed and picked when a save is rejected (React resets forms otherwise).
+      onReset={(e) => e.preventDefault()}
+      className="space-y-3"
+    >
       <label className="block">
-        <span className="label mb-1 block">Who owes you</span>
+        <span className="label mb-1 block">Person</span>
         <input
           name="person"
-          placeholder="A name"
           required
           autoComplete="off"
           className="field"
         />
       </label>
-
-      <label className="block">
-        <span className="label mb-1 block">Via</span>
-        {/* "Lender" was backwards: on this page YOU are the lender. */}
-        <input
-          name="lender"
-          placeholder="Optional — a shop, platform or middleman"
-          autoComplete="off"
-          className="field"
-        />
-      </label>
-
-      <label className="block">
-        <span className="label mb-1 block">{once ? "Amount" : "Per month"}</span>
-        <MoneyInput
-          name="installment"
-          ariaLabel={once ? "Amount owed" : "Amount per month"}
-        />
-      </label>
-
-      <div className="grid grid-cols-2 gap-2">
-        <label className="block">
-          <span className="label mb-1 block">Months</span>
-          <input
-            type="number"
-            name="months"
-            min={1}
-            max={60}
-            value={months}
-            onChange={(e) => setMonths(Math.max(1, Number(e.target.value) || 1))}
-            aria-label="Number of months"
-            className="field"
-          />
-        </label>
-
-        {once ? (
-          <label className="block">
-            <span className="label mb-1 block">Deadline</span>
-            <input
-              type="date"
-              name="deadline"
-              aria-label="Deadline — optional"
-              className="field"
-            />
-          </label>
-        ) : (
-          <label className="block">
-            <span className="label mb-1 block">Start month</span>
-            <MonthPicker name="start_month" defaultValue={defaultMonth} />
-          </label>
-        )}
-      </div>
-
-      <p className="text-[13px] text-ink-500">
-        {once
-          ? "One payment. Leave the deadline blank if no date was agreed."
-          : `Collected in ${months} monthly payments.`}
-      </p>
 
       <label className="block">
         <span className="label mb-1 block">Note</span>
@@ -131,6 +66,103 @@ function AddLoanForm({
           className="field"
         />
       </label>
+
+      <div>
+        <span className="label mb-1 block">Lent from</span>
+        <input type="hidden" name="source" value={source} />
+        <div className="flex gap-2">
+          {(["wallet", "paylater"] as const).map((key) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setSource(key)}
+              aria-pressed={source === key}
+              className={`chip ${source === key ? "chip-on" : ""}`}
+            >
+              {key === "wallet" ? "Wallet" : "Paylater"}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {source === "wallet" ? (
+        <>
+          <div className="grid grid-cols-2 gap-2">
+            <label className="block">
+              <span className="label mb-1 block">Wallet</span>
+              <select
+                name="wallet_id"
+                defaultValue={wallets[0]?.id}
+                className="field"
+              >
+                {wallets.map((w) => (
+                  <option key={w.id} value={String(w.id)}>
+                    {w.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block">
+              <span className="label mb-1 block">Date</span>
+              <input
+                type="date"
+                name="occurred_on"
+                defaultValue={todayISO()}
+                className="field"
+              />
+            </label>
+          </div>
+          <label className="flex min-h-11 items-center gap-2 text-[14px] text-ink-900">
+            <input
+              type="checkbox"
+              name="plan"
+              value="1"
+              checked={monthly}
+              onChange={(e) => setMonthly(e.target.checked)}
+              className="h-5 w-5"
+            />
+            Paid back monthly
+          </label>
+        </>
+      ) : providers.length === 0 ? (
+        <p className="text-[13px] text-ink-500">Add an installment provider first.</p>
+      ) : (
+        <label className="block">
+          <span className="label mb-1 block">Provider</span>
+          <select
+            name="provider_id"
+            className="field"
+          >
+            {providers.map((p) => (
+              <option key={p.id} value={String(p.id)}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+
+      <label className="block">
+        <span className="label mb-1 block">{plan ? "Per month" : "Amount"}</span>
+        <MoneyInput
+          key={plan ? "monthly" : "amount"}
+          name={plan ? "monthly" : "amount"}
+          ariaLabel={plan ? "Amount per month" : "Amount lent"}
+        />
+      </label>
+
+      {plan && (
+        <>
+          <div>
+            <span className="label mb-1 block">First month</span>
+            <MonthPicker name="first_month" defaultValue={month} />
+          </div>
+          <div>
+            <span className="label mb-1 block">Last month</span>
+            <MonthPicker name="last_month" defaultValue={month} />
+          </div>
+        </>
+      )}
 
       {state.error && (
         <p

@@ -15,6 +15,7 @@ import {
   sumBalances,
   type SavingsBucket,
 } from "./data";
+import { loanTotals } from "./loans";
 import { getBondPortfolio, type BondPortfolio } from "./bonds";
 import { getCryptoPortfolio, type CryptoPortfolio } from "./crypto";
 import { getEtfPortfolio, type EtfPortfolio } from "./etf";
@@ -176,7 +177,7 @@ export async function gatherSnapshot(year: number): Promise<Snapshot> {
       ...loan,
       expected,
       collected,
-      outstanding: Math.max(0, expected - collected),
+      outstanding: loanTotals(loan.installment, schedule).left,
     };
   });
 

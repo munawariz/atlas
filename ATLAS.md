@@ -1255,7 +1255,7 @@ app/
     more/wallets/         page.tsx · WalletList · AddWalletForm · MatchBalanceForm
     more/providers/       page.tsx · ProviderList.tsx
     more/paylater/        page.tsx · PaylaterToggle · PaylaterEdit · PaylaterMonths · PaylaterPayGroup
-    more/loans/           page.tsx · PaymentGrid.tsx
+    more/loans/           page.tsx · PersonCard · LoanDetail · GotPaidForm · AddLoanSheet
     more/forex/           page.tsx · ForexForms (ForexAddCurrency) · actions (convertForex, spendForex)
     more/settings/page.tsx
 ```
@@ -1570,18 +1570,29 @@ Purchases are **not** entered here — they are ordinary expenses from the card'
 Add sheet. Installments are untouched: still paid on My Installment.
 
 ### `/more/loans`
-Money **other people owe you**. Tabs Unfinished / Finished / All. Add form (person, via/lender,
-monthly Rp, note, start month, # months → lays out the schedule, capped at 60). Each loan card
-shows outstanding, % collected, a progress bar, and a `PaymentGrid` of scheduled months where you
-can collect (wallet + date + **partial amount**), un-collect, and schedule/unschedule months in an
-edit mode. A loan is *finished* only when every scheduled month is **fully** collected.
+Money **other people owe you**. Hero "Owed to you", then tabs Unfinished / Finished and one card
+per person (name + that person's total). Loans stay separate underneath, never merged. A row shows
+the amount left, then "X of Y months left" for a monthly plan, otherwise "Last paid …" or
+"Nothing paid yet", plus **Got paid**. No due dates or overdue states; a monthly plan is the only
+schedule (`loans.deadline` is kept but unused).
 
-A month can be collected **more than once**: each collection books its own income row on its own
-date into `loan_collections`, `loan_payments.amount` carries the running total, and `paid` flips
-only once that total reaches the installment. So a partial leaves the month amber ("Partly
-collected") with a **Collect the rest** form still on it, and the card's % is measured against
-every scheduled month at full installment — never against what has already come in. Each
-collection undoes on its own; a month with anything collected against it cannot be unscheduled.
+**Got paid** (amount, wallet, date) books income under `cat_loan` into `loan_collections`. A plan
+prefills what the oldest open month is short. Partials and round-ups are allowed; "left" is summed
+per month and floors at 0, so a surplus never reduces later months (`lib/loans.ts`).
+
+**+ Add loan**: *Wallet* books an expense under the "Lending" category (created on first use), with
+an optional monthly plan. *Paylater* creates the loan and a linked installment ("for <person>") in
+one save; nothing is spent until the installment is paid. The link lives in `app_settings`
+(`loan_meta_<id>` = source, plan, expenseTxnId, itemId), so no migration. Editing a loan's amount
+or months updates the linked expense or installment; edits made on My Installment do not flow back.
+
+Tap a row for month chips (plans), collection history with undo, edit and delete. Deleting a loan
+with `loan_meta` keeps booked history, except that a wallet loan with nothing collected removes its
+expense; a paylater loan asks whether to delete the installment too (booked payments stay). Older
+loans without metadata still delete their collection income, as before.
+
+Lending does not count in net worth (wallets only): a wallet loan lowers it until repaid. The
+year snapshot's tracked total does add money owed to you.
 
 ### `/more/settings`
 Two sections of `<select>`s — automated transaction categories (from `CATEGORY_SETTINGS`, each

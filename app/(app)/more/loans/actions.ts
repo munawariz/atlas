@@ -1,9 +1,11 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { supabaseServer } from "@/lib/supabaseServer";
-import { currentMonthKey, getLoans } from "@/lib/data";
-import { resolveCategoryId, unmappedError } from "@/lib/settings";
+import { getCategories, getLoans, getPaylaterProviders } from "@/lib/data";
+import { loanMeta, loanMetaKey, type LoanMeta } from "@/lib/loans";
+import { TAGS } from "@/lib/cacheTags";
+import { getSettings, resolveCategoryId, saveSettings, unmappedError } from "@/lib/settings";
 
 const digits = (v: FormDataEntryValue | null) =>
   parseInt(String(v ?? "").replace(/\D/g, "") || "0", 10);
@@ -16,7 +18,7 @@ const monthDate = (v: FormDataEntryValue | null) => {
   const m = /^(\d{4}-\d{2})(?:-\d{2})?$/.exec(String(v ?? "").trim());
   return m ? `${m[1]}-01` : null;
 };
-/** A full calendar date, `YYYY-MM-DD`. Blank stays null — a deadline is optional. */
+/** A full calendar date, `YYYY-MM-DD`, or null. */
 const dateISO = (v: FormDataEntryValue | null) => {
   const s = String(v ?? "").trim();
   return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null;
@@ -24,6 +26,7 @@ const dateISO = (v: FormDataEntryValue | null) => {
 
 function revalidateLoans() {
   revalidatePath("/more/loans");
+  revalidatePath("/more/paylater");
   revalidatePath("/dashboard");
   revalidatePath("/more/budgets");
   revalidatePath("/more/cashflow");
@@ -43,140 +46,324 @@ function addMonths(monthKey: string, n: number): string {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-01`;
 }
 
+/** Every month from `first` to `last`, inclusive. Stops one past the 60-month cap. */
+function monthRange(first: string, last: string): string[] {
+  const months: string[] = [];
+  for (let i = 0; months.length <= 60 && addMonths(first, i) <= last; i += 1) {
+    months.push(addMonths(first, i));
+  }
+  return months;
+}
+
+/** The expense category wallet loans book under, created the first time it is needed. */
+async function lendingCategoryId(): Promise<number | null> {
+  const existing = (await getCategories(true)).find(
+    (c) => c.kind === "expense" && c.name.trim().toLowerCase() === "lending"
+  );
+  if (existing) return existing.id;
+
+  const sb = supabaseServer();
+  const { data: last } = await sb
+    .from("categories")
+    .select("sort_order")
+    .eq("kind", "expense")
+    .order("sort_order", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const { data: created } = await sb
+    .from("categories")
+    .insert({
+      name: "Lending",
+      kind: "expense",
+      sort_order: Number(last?.sort_order ?? -1) + 1,
+    })
+    .select("id")
+    .maybeSingle();
+  if (!created) return null;
+  updateTag(TAGS.categories);
+  return Number(created.id);
+}
+
+async function saveMeta(loanId: number, meta: LoanMeta | null): Promise<void> {
+  await saveSettings({ [loanMetaKey(loanId)]: meta ? JSON.stringify(meta) : "" });
+  updateTag(TAGS.appSettings);
+}
+
 /**
- * Create a loan and lay out its collection schedule. Capped at 60 months.
+ * Record money lent.
  *
- * Two shapes, told apart by `months`:
+ *  - Wallet: the cash leaves now, so an expense is booked under "Lending".
+ *  - Paylater: nothing is spent yet. The loan and a matching installment are created together;
+ *    paying the installment books the expense as it always has.
  *
- *  - **One payment** (months = 1). There is no monthly rhythm to schedule from, so the form
- *    asks for an optional `deadline` instead of a start month. The single collection slot
- *    still needs a month to live in — it takes the deadline's, or the current one when no
- *    date was agreed — but that month is an internal detail the UI never asks for or shows.
- *  - **Monthly** (months > 1). A start month is required and `deadline` stays null: the
- *    schedule is what paces the loan.
+ * A plan has one slot per month. Without one, a single slot holds the whole amount.
  */
 export async function addLoan(
   _prev: LoanState,
   formData: FormData
 ): Promise<LoanState> {
   const person = text(formData.get("person"));
-  const months = Math.min(60, Math.max(1, optInt(formData.get("months")) ?? 1));
-  const installment = digits(formData.get("installment"));
-  const once = months === 1;
-
-  const deadline = once ? dateISO(formData.get("deadline")) : null;
-  const start = once
-    ? deadline
-      ? monthDate(deadline.slice(0, 7))
-      : currentMonthKey()
-    : monthDate(formData.get("start_month"));
+  const note = text(formData.get("note")) || null;
+  const source = text(formData.get("source")) === "paylater" ? "paylater" : "wallet";
+  const plan = source === "paylater" || text(formData.get("plan")) === "1";
 
   if (!person) return { error: "Enter who owes you." };
+
+  const installment = digits(formData.get(plan ? "monthly" : "amount"));
   if (installment <= 0) {
-    return { error: once ? "Enter the amount." : "Enter the monthly amount." };
+    return { error: plan ? "Enter the monthly amount." : "Enter the amount." };
   }
-  if (!start) return { error: "Pick the month collection starts." };
+
+  const date = dateISO(formData.get("occurred_on"));
+  if (source === "wallet" && !date) return { error: "Pick the date you lent it." };
+
+  let months = [`${(date ?? "").slice(0, 7)}-01`];
+  if (plan) {
+    const first = monthDate(formData.get("first_month"));
+    const last = monthDate(formData.get("last_month"));
+    if (!first || !last) return { error: "Pick the first and last months." };
+    if (last < first) return { error: "Last month can't be before the first." };
+    months = monthRange(first, last);
+    if (months.length > 60) return { error: "A plan can run for 60 months at most." };
+  }
+
+  const walletId = optInt(formData.get("wallet_id"));
+  if (source === "wallet" && !walletId) return { error: "Choose which wallet it came from." };
+
+  const providerId = optInt(formData.get("provider_id"));
+  if (source === "paylater") {
+    const providers = await getPaylaterProviders();
+    if (!providers.some((p) => p.id === providerId)) return { error: "Pick a provider." };
+  }
 
   const sb = supabaseServer();
+  const meta: LoanMeta = { source, plan };
+
+  if (source === "wallet") {
+    const categoryId = await lendingCategoryId();
+    if (categoryId === null) return { error: "Could not set up the Lending category." };
+    const { data: expense } = await sb
+      .from("transactions")
+      .insert({
+        occurred_on: date,
+        type: "expense",
+        amount: installment * months.length,
+        description: person,
+        category_id: categoryId,
+        source_wallet_id: walletId,
+        dest_wallet_id: null,
+      })
+      .select("id")
+      .maybeSingle();
+    if (!expense) return { error: "Could not save that loan." };
+    meta.expenseTxnId = Number(expense.id);
+  }
+
+  let loanId = 0;
+  // Every step undoes the ones before it, so a failure never leaves half a loan behind.
+  const rollback = async (): Promise<LoanState> => {
+    if (meta.itemId) await sb.from("paylater_items").delete().eq("id", meta.itemId);
+    if (loanId) await sb.from("loans").delete().eq("id", loanId);
+    if (meta.expenseTxnId) await sb.from("transactions").delete().eq("id", meta.expenseTxnId);
+    return { error: "Could not save that loan." };
+  };
+
   const { data: created } = await sb
     .from("loans")
-    .insert({
-      person,
-      lender: text(formData.get("lender")) || null,
-      installment,
-      note: text(formData.get("note")) || null,
-      deadline,
-    })
+    .insert({ person, lender: null, installment, note, deadline: null })
     .select("id")
     .maybeSingle();
-  if (!created) return { error: "Could not save that loan." };
+  if (!created) return rollback();
+  loanId = Number(created.id);
 
-  const schedule = Array.from({ length: months }, (_, i) => ({
-    loan_id: Number(created.id),
-    period_month: addMonths(start, i),
-    paid: false,
-  }));
-  await sb.from("loan_payments").insert(schedule);
+  const { error: scheduleError } = await sb.from("loan_payments").insert(
+    months.map((month) => ({ loan_id: loanId, period_month: month, paid: false }))
+  );
+  if (scheduleError) return rollback();
+
+  if (source === "paylater") {
+    const { data: item } = await sb
+      .from("paylater_items")
+      .insert({
+        item: note ?? `Loan to ${person}`,
+        monthly_amount: installment,
+        first_month_date: months[0],
+        last_month_date: months[months.length - 1],
+        provider_id: providerId,
+        note: null,
+      })
+      .select("id")
+      .maybeSingle();
+    if (!item) return rollback();
+    meta.itemId = Number(item.id);
+  }
+
+  try {
+    await saveMeta(loanId, meta);
+  } catch {
+    return rollback();
+  }
 
   revalidateLoans();
   return { ok: true, nonce: Date.now() };
 }
 
-export async function deleteLoan(id: number): Promise<void> {
-  const sb = supabaseServer();
+/**
+ * Keep what a loan created in step with it: the Lending expense matches the amount lent, and a
+ * paylater loan's installment matches the monthly amount and months.
+ */
+async function syncLinked(loanId: number): Promise<void> {
+  const meta = loanMeta(await getSettings(), loanId);
+  if (!meta) return;
 
-  // Remove the income rows this loan booked before its payments cascade away. Collections are
-  // where they live now; `income_txn_id` is read too so a database that has not run the
-  // backfill yet still leaves nothing behind.
+  const sb = supabaseServer();
+  const [{ data: loan }, { data: slots }] = await Promise.all([
+    sb.from("loans").select("person, installment").eq("id", loanId).maybeSingle(),
+    sb.from("loan_payments").select("period_month").eq("loan_id", loanId),
+  ]);
+  if (!loan || !slots?.length) return;
+  const months = slots.map((s) => String(s.period_month)).sort();
+
+  if (meta.expenseTxnId) {
+    await sb
+      .from("transactions")
+      .update({ amount: Number(loan.installment) * months.length, description: loan.person })
+      .eq("id", meta.expenseTxnId);
+  }
+  if (meta.itemId) {
+    await sb
+      .from("paylater_items")
+      .update({
+        monthly_amount: Number(loan.installment),
+        first_month_date: months[0],
+        last_month_date: months[months.length - 1],
+      })
+      .eq("id", meta.itemId);
+  }
+}
+
+/** Edit who, what and how much. Money already collected is not rewritten. */
+export async function updateLoan(
+  id: number,
+  _prev: LoanState,
+  formData: FormData
+): Promise<LoanState> {
+  const person = text(formData.get("person"));
+  const installment = digits(formData.get("installment"));
+  if (!person) return { error: "Enter who owes you." };
+  if (installment <= 0) return { error: "Enter the amount." };
+
+  const sb = supabaseServer();
+  const patch: Record<string, unknown> = {
+    person,
+    installment,
+    note: text(formData.get("note")) || null,
+  };
+  // Only loans that already carry a "via" offer the field.
+  if (formData.has("lender")) patch.lender = text(formData.get("lender")) || null;
+  const { error } = await sb.from("loans").update(patch).eq("id", id);
+  if (error) return { error: "Could not save those changes." };
+
+  // A new monthly figure moves each month's finish line.
+  const { data: slots } = await sb
+    .from("loan_payments")
+    .select("id, amount")
+    .eq("loan_id", id);
+  for (const slot of slots ?? []) {
+    if (slot.amount == null) continue;
+    await sb
+      .from("loan_payments")
+      .update({ paid: Number(slot.amount) >= installment })
+      .eq("id", slot.id);
+  }
+
+  await syncLinked(id);
+  revalidateLoans();
+  return { ok: true, nonce: Date.now() };
+}
+
+/**
+ * Delete a loan.
+ *
+ * Loans recorded here keep their booked history, because that money really moved; the one
+ * exception is a wallet loan with nothing collected, whose Lending expense goes with it.
+ * Older loans have no such record and, as before, take their collection rows with them.
+ */
+export async function deleteLoan(id: number, formData: FormData): Promise<void> {
+  const sb = supabaseServer();
+  const meta = loanMeta(await getSettings(), id);
+
   const { data: payments } = await sb
     .from("loan_payments")
-    .select("id, income_txn_id")
+    .select("id, paid, amount, income_txn_id")
     .eq("loan_id", id);
-
-  const paymentIds = ((payments ?? []) as { id: number }[]).map((p) => Number(p.id));
+  const paymentIds = (payments ?? []).map((p) => Number(p.id));
   const { data: collections } = paymentIds.length
     ? await sb.from("loan_collections").select("txn_id").in("payment_id", paymentIds)
     : { data: [] };
 
-  const txnIds = [
-    ...((payments ?? []) as { income_txn_id: number | null }[]).map((p) => p.income_txn_id),
-    ...((collections ?? []) as { txn_id: number | null }[]).map((c) => c.txn_id),
-  ].filter((v): v is number => v != null);
+  if (!meta) {
+    const txnIds = [
+      ...(payments ?? []).map((p) => p.income_txn_id as number | null),
+      ...(collections ?? []).map((c) => c.txn_id as number | null),
+    ].filter((v): v is number => v != null);
+    if (txnIds.length > 0) await sb.from("transactions").delete().in("id", txnIds);
+  }
 
-  if (txnIds.length > 0) {
-    await sb.from("transactions").delete().in("id", txnIds);
+  const collected =
+    (collections ?? []).length > 0 ||
+    (payments ?? []).some((p) => p.paid || Number(p.amount ?? 0) > 0);
+  if (meta?.expenseTxnId && !collected) {
+    await sb.from("transactions").delete().eq("id", meta.expenseTxnId);
+  }
+
+  // Only the schedule goes; expenses already booked by paying it stay in history.
+  if (meta?.itemId && formData.get("delete_installment") === "1") {
+    await sb.from("paylater_items").delete().eq("id", meta.itemId);
   }
 
   await sb.from("loans").delete().eq("id", id);
+  if (meta) await saveMeta(id, null);
   revalidateLoans();
 }
 
 /**
- * Collect against one scheduled month, booking income under the mapped loan category.
+ * Money that came back, against one scheduled month, booked as income.
  *
- * A month can be collected more than once. Each call books its own income row on its own date
- * and adds a `loan_collections` row; the schedule slot carries the running total, and `paid`
- * flips only when that total reaches the installment. That is what keeps a partially
- * collected month open — and collectable again.
- *
- * The mapping is checked BEFORE the first write (ATLAS.md §11): discovering it is unmapped
- * halfway through would leave a payment marked collected with no matching ledger row.
+ * Any amount is accepted: less leaves the month open, more (a round-up) is recorded in full.
+ * A month can be collected several times; each is its own income row and collection row.
  */
-export async function collectLoanMonth(formData: FormData): Promise<LoanState> {
+export async function gotPaid(
+  _prev: LoanState,
+  formData: FormData
+): Promise<LoanState> {
   const loanId = optInt(formData.get("loan_id"));
   const month = monthDate(formData.get("period_month"));
   if (!loanId || !month) return { error: "Nothing to collect." };
 
+  const amount = digits(formData.get("amount"));
+  if (amount <= 0) return { error: "Enter an amount." };
+  const walletId = optInt(formData.get("wallet_id"));
+  if (!walletId) return { error: "Choose which wallet received it." };
+  const occurredOn = dateISO(formData.get("occurred_on"));
+  if (!occurredOn) return { error: "Pick the date." };
+
+  // Checked before the first write (ATLAS.md §11).
   const categoryId = await resolveCategoryId("cat_loan");
   if (categoryId === null) return { error: unmappedError("cat_loan") };
 
-  const loans = await getLoans();
-  const loan = loans.find((l) => l.id === loanId);
+  const loan = (await getLoans()).find((l) => l.id === loanId);
   if (!loan) return { error: "That loan no longer exists." };
-
-  const walletId = optInt(formData.get("wallet_id"));
-  if (!walletId) return { error: "Choose which wallet received it." };
 
   const sb = supabaseServer();
   const { data: slot } = await sb
     .from("loan_payments")
-    .select("id, amount")
+    .select("id, amount, paid")
     .eq("loan_id", loanId)
     .eq("period_month", month)
     .maybeSingle();
-
-  const already = Number(slot?.amount ?? 0);
-  const remaining = Math.max(0, loan.installment - already);
-
-  // Blank means whatever is still owed on this month: the full installment the first time,
-  // the remainder after a partial. Once the month is square there is no remainder to infer,
-  // so blank falls back to a fresh installment rather than booking nothing.
-  const rawAmount = digits(formData.get("amount"));
-  const amount =
-    rawAmount > 0 ? rawAmount : remaining > 0 ? remaining : loan.installment;
-  if (amount <= 0) return { error: "Enter an amount." };
-
-  const occurredOn = text(formData.get("occurred_on")) || month;
+  if (!slot) return { error: "That month is no longer scheduled." };
+  const already = Number(slot.amount ?? (slot.paid ? loan.installment : 0));
 
   const { data: created } = await sb
     .from("transactions")
@@ -192,31 +379,24 @@ export async function collectLoanMonth(formData: FormData): Promise<LoanState> {
     })
     .select("id")
     .maybeSingle();
+  if (!created) return { error: "Could not record that payment." };
+
+  const { error } = await sb.from("loan_collections").insert({
+    payment_id: slot.id,
+    amount,
+    occurred_on: occurredOn,
+    txn_id: Number(created.id),
+  });
+  if (error) {
+    await sb.from("transactions").delete().eq("id", created.id);
+    return { error: "Could not record that payment." };
+  }
 
   const total = already + amount;
-  const { data: saved } = await sb
+  await sb
     .from("loan_payments")
-    .upsert(
-      {
-        loan_id: loanId,
-        period_month: month,
-        paid: total >= loan.installment,
-        amount: total,
-      },
-      { onConflict: "loan_id,period_month" }
-    )
-    .select("id")
-    .maybeSingle();
-
-  const paymentId = Number(saved?.id ?? slot?.id ?? 0);
-  if (paymentId) {
-    await sb.from("loan_collections").insert({
-      payment_id: paymentId,
-      amount,
-      occurred_on: occurredOn,
-      txn_id: created ? Number(created.id) : null,
-    });
-  }
+    .update({ paid: total >= loan.installment, amount: total })
+    .eq("id", slot.id);
 
   revalidateLoans();
   return { ok: true, nonce: Date.now() };
@@ -338,6 +518,7 @@ export async function scheduleLoanMonth(formData: FormData): Promise<void> {
       { onConflict: "loan_id,period_month" }
     );
 
+  await syncLinked(loanId);
   revalidateLoans();
 }
 
@@ -367,24 +548,15 @@ export async function unscheduleLoanMonth(formData: FormData): Promise<void> {
     .eq("payment_id", payment.id);
   if (count) return;
 
+  // The last month stays: a loan with no schedule would have nothing left to collect.
+  const { count: scheduled } = await sb
+    .from("loan_payments")
+    .select("id", { count: "exact", head: true })
+    .eq("loan_id", loanId);
+  if ((scheduled ?? 0) <= 1) return;
+
   await sb.from("loan_payments").delete().eq("id", payment.id);
+  await syncLinked(loanId);
 
-  revalidateLoans();
-}
-
-/**
- * Set or clear a one-payment loan's deadline.
- *
- * Blank clears it: "no date agreed" is a real state, not a missing value, so set and clear
- * are the same write rather than two actions. The collection slot's `period_month` is left
- * where it is — it is an internal key, and moving a collected payment to another month would
- * silently rewrite which month the ledger says the money arrived in.
- */
-export async function setLoanDeadline(
-  id: number,
-  formData: FormData
-): Promise<void> {
-  const deadline = dateISO(formData.get("deadline"));
-  await supabaseServer().from("loans").update({ deadline }).eq("id", id);
   revalidateLoans();
 }

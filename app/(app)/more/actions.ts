@@ -27,7 +27,7 @@ const PERIODS: BudgetPeriod[] = ["daily", "weekly", "monthly", "yearly"];
  * What every add/mutate action on the manage pages returns.
  *
  * These used to `return` silently on bad input, so an empty name looked exactly like a save
- * (atlas-ux-plan-manage-pages.md C3). The shape mirrors `collectLoanMonth`'s `LoanState`, which
+ * (atlas-ux-plan-manage-pages.md C3). The shape mirrors Lending's `LoanState`, which
  * was the one action in this corner of the app already doing it right; `id` is what lets an
  * add form jump to the row it just created.
  */

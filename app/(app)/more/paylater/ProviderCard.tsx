@@ -14,6 +14,8 @@ export interface Row {
   payments: Record<string, number | null>;
   monthsLeft: number;
   totalMonths: number;
+  /** Set when this installment was bought for someone who is paying it back. */
+  forPerson?: string;
 }
 
 export default function ProviderCard({
@@ -63,6 +65,7 @@ export default function ProviderCard({
                   </span>
                   <span className="block text-[13px] text-ink-500">
                     {r.monthsLeft} of {r.totalMonths} months left
+                    {r.forPerson && ` · for ${r.forPerson}`}
                   </span>
                 </span>
                 <span className="shrink-0 text-right">

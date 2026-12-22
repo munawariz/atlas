@@ -3,6 +3,7 @@ import MonthSwitcher from "@/components/MonthSwitcher";
 import { ChevronLeft } from "@/components/icons";
 import {
   currentMonthKey,
+  getLoans,
   getPaylaterBookedAmounts,
   getPaylaterItems,
   getPaylaterPayments,
@@ -11,7 +12,9 @@ import {
 } from "@/lib/data";
 import { itemActiveIn } from "@/lib/autoBudget";
 import { formatMonth, formatRupiah } from "@/lib/format";
+import { loanMeta } from "@/lib/loans";
 import { nextDrop } from "@/lib/paylater";
+import { getSettings } from "@/lib/settings";
 import type { PaylaterItem } from "@/lib/types";
 import AddInstallmentSheet from "./AddInstallmentSheet";
 import ProviderCard, { type Row } from "./ProviderCard";
@@ -39,12 +42,21 @@ export default async function PaylaterPage({
     ? (m as string)
     : currentMonthKey();
 
-  const [items, payments, providers, wallets] = await Promise.all([
+  const [items, payments, providers, wallets, loans, settings] = await Promise.all([
     getPaylaterItems(),
     getPaylaterPayments(),
     getPaylaterProviders(),
     getWallets(),
+    getLoans(),
+    getSettings(),
   ]);
+
+  // Installments created from Lending say who they were bought for.
+  const forPerson = new Map<number, string>();
+  for (const loan of loans) {
+    const itemId = loanMeta(settings, loan.id)?.itemId;
+    if (itemId) forPerson.set(itemId, loan.person);
+  }
 
   const paidByItem = new Map<number, Set<string>>();
   for (const payment of payments) {
@@ -95,6 +107,7 @@ export default async function PaylaterPage({
       payments: record,
       totalMonths: total,
       monthsLeft: Math.max(0, total - paidInRange),
+      forPerson: forPerson.get(item.id),
     };
   }
 
