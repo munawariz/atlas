@@ -1311,7 +1311,9 @@ reverts and re-books, since a sell's cost basis depends on the rest of the log);
 so you land where you were, not on the current month.
 
 ### `/charts` — "Review"
-Server-rendered semester review (no client component; expanders are `<details>`). Range comes from
+Server-rendered semester review (expanders are `<details>`; the one client component is
+`CategoryDetail.tsx`, the panel of an opened category: each month column is a button that swaps the
+list from the range's 5 biggest transactions to that month's 5, and tapping it again swaps back). Range comes from
 `?from=YYYY-MM&to=YYYY-MM`, default the current calendar semester, clamped by `clampRange` to the
 first month after `opening_month` through the current semester. Arrows step by semester; "Other
 range" is a GET form. `lib/reviewData.ts#getReviewInput` reads the rows, `lib/review.ts` (pure,

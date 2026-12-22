@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ChevronDown, ChevronLeft, ChevronRight } from "@/components/icons";
 import { getReviewInput } from "@/lib/reviewData";
+import CategoryDetail from "./CategoryDetail";
 import {
   addMonths,
   buildReview,
@@ -11,7 +12,6 @@ import {
   type Review,
 } from "@/lib/review";
 import {
-  formatDateShort,
   formatMonth,
   formatRupiah,
   formatRupiahShort,
@@ -94,7 +94,16 @@ function Bars({
   );
 }
 
-function CategoryRow({ category, versus }: { category: CategoryReview; versus: string }) {
+function CategoryRow({
+  category,
+  versus,
+  period,
+}: {
+  category: CategoryReview;
+  versus: string;
+  /** Title of the list shown when no month is selected. */
+  period: string;
+}) {
   const { delta, budget } = category;
   return (
     <details className="group/row border-t first:border-t-0" style={HAIRLINE}>
@@ -134,36 +143,14 @@ function CategoryRow({ category, versus }: { category: CategoryReview; versus: s
         )}
       </summary>
 
-      <div className="mb-3 rounded-[14px] bg-cream-100 p-3">
-        <Bars
-          data={category.monthly.map((m) => ({ month: m.month, value: m.amount }))}
-          height={64}
-          fill="var(--color-series-1)"
-          tone="text-ink-700"
-        />
-        {category.biggest.length > 0 && (
-          <>
-            <div className="mt-3">
-              <p className="label text-ink-500">Biggest transactions</p>
-            </div>
-            <ul>
-              {category.biggest.map((t) => (
-                <li key={t.id}>
-                  <Link
-                    href={`/history/${t.id}`}
-                    className="flex min-h-11 items-center gap-3 text-[13px] text-ink-800 no-underline"
-                  >
-                    <span className="min-w-0 flex-1 truncate">
-                      {formatDateShort(t.date)} · {t.description || category.name}
-                    </span>
-                    <Money className="font-bold">{formatRupiahShort(t.amount)}</Money>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
-      </div>
+      {/* Keyed so a new range drops the selected month. */}
+      <CategoryDetail
+        key={`${category.monthly[0]?.month}${category.monthly.length}`}
+        name={category.name}
+        monthly={category.monthly}
+        biggest={category.biggest}
+        period={period}
+      />
     </details>
   );
 }
@@ -259,6 +246,9 @@ export default async function ReviewPage({
     : review.months === 1
       ? "the month before"
       : `the ${review.months} months before`;
+  const period = isSemester
+    ? "Biggest this semester"
+    : `Biggest, ${rangeLabel(review.from, review.to)}`;
   const since = review.startDate.slice(0, 4) === review.endDate.slice(0, 4)
     ? dayLabel(review.startDate)
     : `${dayLabel(review.startDate)} ${review.startDate.slice(0, 4)}`;
@@ -417,7 +407,7 @@ export default async function ReviewPage({
 
         <div className="mt-2">
           {everyday.categories.slice(0, TOP).map((c) => (
-            <CategoryRow key={c.id ?? "none"} category={c} versus={versus} />
+            <CategoryRow key={c.id ?? "none"} category={c} versus={versus} period={period} />
           ))}
         </div>
         {everyday.categories.length === 0 && (
@@ -431,7 +421,7 @@ export default async function ReviewPage({
               <ChevronDown size={16} className="group-open/all:rotate-180" />
             </summary>
             {everyday.categories.slice(TOP).map((c) => (
-              <CategoryRow key={c.id ?? "none"} category={c} versus={versus} />
+              <CategoryRow key={c.id ?? "none"} category={c} versus={versus} period={period} />
             ))}
           </details>
         )}
@@ -446,7 +436,7 @@ export default async function ReviewPage({
           </summary>
           <div className="border-t" style={HAIRLINE}>
             {review.rest.map((c) => (
-              <CategoryRow key={c.id ?? "none"} category={c} versus={versus} />
+              <CategoryRow key={c.id ?? "none"} category={c} versus={versus} period={period} />
             ))}
           </div>
         </details>

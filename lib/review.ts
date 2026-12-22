@@ -282,6 +282,13 @@ export function lentItems(input: ReviewInput): Set<number> {
 
 // --- The review ----------------------------------------------------------------
 
+export interface ReviewPick {
+  id: number;
+  date: string;
+  description: string | null;
+  amount: number;
+}
+
 export interface CategoryReview {
   id: number | null;
   name: string;
@@ -290,8 +297,9 @@ export interface CategoryReview {
   delta: number | null;
   /** Months over budget out of months that had one; null without a budget. */
   budget: { over: number; months: number } | null;
-  monthly: { month: string; amount: number }[];
-  biggest: { id: number; date: string; description: string | null; amount: number }[];
+  monthly: { month: string; amount: number; biggest: ReviewPick[] }[];
+  /** The largest transactions of the whole range. */
+  biggest: ReviewPick[];
 }
 
 export interface Review {
@@ -308,6 +316,13 @@ export interface Review {
   everyday: { total: number; delta: number | null; driver: string | null; categories: CategoryReview[] };
   rest: CategoryReview[];
   installmentsEnd: string | null;
+}
+
+function biggestOf(txns: ReviewTxn[]): ReviewPick[] {
+  return [...txns]
+    .sort((a, b) => b.amount - a.amount)
+    .slice(0, 5)
+    .map((t) => ({ id: t.id, date: t.occurred_on, description: t.description, amount: t.amount }));
 }
 
 function monthlyBudget(amount: number, period: ReviewCategory["period"]): number {
@@ -389,10 +404,14 @@ export function buildReview(input: ReviewInput, from: string, to: string): Revie
         const mine = rows.filter((t) => t.category_id === id);
         const amount = mine.reduce((sum, t) => sum + t.amount, 0);
         const prev = prevRows.reduce((sum, t) => (t.category_id === id ? sum + t.amount : sum), 0);
-        const monthly = months.map((month) => ({
-          month,
-          amount: mine.reduce((sum, t) => (monthOf(t.occurred_on) === month ? sum + t.amount : sum), 0),
-        }));
+        const monthly = months.map((month) => {
+          const inMonth = mine.filter((t) => monthOf(t.occurred_on) === month);
+          return {
+            month,
+            amount: inMonth.reduce((sum, t) => sum + t.amount, 0),
+            biggest: biggestOf(inMonth),
+          };
+        });
         const category = id == null ? undefined : catById.get(id);
         let over = 0;
         let budgeted = 0;
@@ -412,10 +431,7 @@ export function buildReview(input: ReviewInput, from: string, to: string): Revie
           delta: comparable ? amount - prev : null,
           budget: budgeted > 0 ? { over, months: budgeted } : null,
           monthly,
-          biggest: [...mine]
-            .sort((a, b) => b.amount - a.amount)
-            .slice(0, 3)
-            .map((t) => ({ id: t.id, date: t.occurred_on, description: t.description, amount: t.amount })),
+          biggest: biggestOf(mine),
         };
       })
       .sort((a, b) => b.amount - a.amount);

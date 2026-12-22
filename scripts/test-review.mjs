@@ -99,6 +99,19 @@ const forex = {
 assert.equal(worthAt(forex, "2026-02-28").savings, 600);
 assert.equal(worthAt(forex, "2026-03-31").savings, 0);
 
+// The five biggest of the range and of each month.
+const many = {
+  ...input,
+  txns: [1, 2, 3, 4, 5, 6, 7].map((n) =>
+    txn(100 + n, n === 7 ? "2026-08-01" : "2026-07-01", "expense", n * 10, { category_id: 1, source_wallet_id: 1 })
+  ),
+};
+const [food] = buildReview(many, "2026-07-01", "2026-12-01").everyday.categories;
+assert.deepEqual(food.biggest.map((t) => t.amount), [70, 60, 50, 40, 30]);
+assert.deepEqual(food.monthly[0].biggest.map((t) => t.amount), [60, 50, 40, 30, 20]);
+assert.deepEqual(food.monthly[1].biggest.map((t) => t.amount), [70]);
+assert.deepEqual(food.monthly[2].biggest, []);
+
 // Nothing to compare with in the first semester of records.
 assert.equal(buildReview(input, "2026-01-01", "2026-06-01").everyday.delta, null);
 
