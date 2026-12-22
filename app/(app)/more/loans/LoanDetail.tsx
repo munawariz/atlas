@@ -91,11 +91,11 @@ export default function LoanDetail({
                   }`}
                   className={`inline-flex min-h-11 items-center gap-1 rounded-full px-2.5 text-[11px] font-semibold ${
                     done
-                      ? "bg-lime-200 text-forest-800"
+                      ? "bg-lime-200 text-on-lime"
                       : partial
                         ? "bg-warning-100 text-warning-600"
                         : "bg-cream-200 text-ink-500"
-                  } ${monthId === p.id ? "ring-2 ring-forest-800" : ""}`}
+                  } ${monthId === p.id ? "ring-2 ring-heading" : ""}`}
                 >
                   {done && <Check size={12} />}
                   {partial && <CircleHalf size={12} />}
@@ -109,7 +109,7 @@ export default function LoanDetail({
                 <input type="hidden" name="period_month" value={nextMonth(last)} />
                 <button
                   type="submit"
-                  className="inline-flex min-h-11 items-center rounded-full border border-dashed border-[var(--border-default)] px-2.5 text-[11px] font-semibold text-forest-800"
+                  className="inline-flex min-h-11 items-center rounded-full border border-dashed border-[var(--border-default)] px-2.5 text-[11px] font-semibold text-heading"
                 >
                   + {formatMonthShort(nextMonth(last))}
                 </button>

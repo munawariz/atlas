@@ -69,7 +69,7 @@ export function GroupMemberChip({
       type="button"
       onClick={() => setArmed(true)}
       aria-label={`Remove ${name} from ${groupName}`}
-      className="inline-flex h-11 items-center gap-1.5 rounded-full bg-lime-200 px-3 text-[12px] font-semibold text-forest-800 transition-colors hover:bg-lime-300"
+      className="inline-flex h-11 items-center gap-1.5 rounded-full bg-lime-200 px-3 text-[12px] font-semibold text-on-lime transition-colors hover:bg-lime-300"
     >
       <span className={`h-1.5 w-1.5 rounded-full ${dotClassName}`} />
       {name}

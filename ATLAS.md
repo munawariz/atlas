@@ -755,6 +755,10 @@ Dark, "deep navy stats terminal" aesthetic. Mobile-only layout: everything is ce
 `max-w-md` column. This is a **deliberate visual direction** — do not substitute a generic
 Tailwind/shadcn look.
 
+**Dark theme.** `:root[data-theme="dark"]` in `globals.css` overrides the tokens that change. Use
+the semantic ones in components: `bg-surface` (never `bg-white`), `text-heading` / `bg-hero` for
+forest as text / as a fill, `text-on-lime` on lime, `bg-series-*` for meters and chart colours.
+
 `app/globals.css` — Tailwind v4 CSS-first theme:
 
 ```css
@@ -1569,7 +1573,7 @@ Lending does not count in net worth (wallets only): a wallet loan lowers it unti
 year snapshot's tracked total does add money owed to you.
 
 ### `/more/settings`
-Top to bottom: **Privacy** ("Hide amounts on open", off by default), **Data** (the Backup snapshot
+Top to bottom: **Appearance** (System / Light / Dark, `lib/theme.ts`), **Privacy** ("Hide amounts on open", off by default), **Data** (the Backup snapshot
 card) and **Account** (Log out). Preferences are per device (`lib/preferences.ts`); nothing here
 touches the database. There is no separate account page.
 

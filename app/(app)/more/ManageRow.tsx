@@ -58,7 +58,7 @@ export default function ManageRow({
   return (
     <div
       id={anchorId}
-      className={`target-flash rounded-[var(--radius-card)] bg-white p-3 shadow-[var(--shadow-xs)] ${
+      className={`target-flash rounded-[var(--radius-card)] bg-surface p-3 shadow-[var(--shadow-xs)] ${
         archived ? "opacity-60" : ""
       }`}
     >
@@ -80,7 +80,7 @@ export default function ManageRow({
           <button
             type="submit"
             aria-label="Save name"
-            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-button)] bg-forest-800 text-white"
+            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-button)] bg-hero text-white"
           >
             <Check size={18} />
           </button>
@@ -112,7 +112,7 @@ export default function ManageRow({
             <button
               type="submit"
               aria-label={archived ? `Restore ${name}` : `Archive ${name}`}
-              className="inline-flex h-11 shrink-0 items-center rounded-full px-3 text-[13px] font-semibold text-forest-800 transition-colors hover:bg-forest-50"
+              className="inline-flex h-11 shrink-0 items-center rounded-full px-3 text-[13px] font-semibold text-heading transition-colors hover:bg-forest-50"
             >
               {archived ? "Restore" : "Archive"}
             </button>

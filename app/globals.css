@@ -77,6 +77,16 @@
   --color-series-9: #a8d21f; /* lime-700    */
   --color-series-10: #1a5230; /* forest-600 */
 
+  /* --- Semantic roles that differ by theme. Forest is both a fill and a text colour, so
+         the two are separate tokens: the dark theme moves them in opposite directions.     */
+  --color-surface: #ffffff;   /* card, sheet, header */
+  --color-heading: #003511;   /* forest as text      */
+  --color-hero: #003511;      /* forest as a fill    */
+  --color-hero-hover: #0a3d1c;
+  --color-on-lime: #003511;   /* stays forest        */
+  --color-info-fill: #24509f; /* under white text    */
+  --color-switch-off: #e3e3e3;
+
   /* --- Type -------------------------------------------------------------------------- */
   --font-display: var(--font-figtree), "Helvetica Neue", Arial, sans-serif;
   --font-sans: var(--font-figtree), "Helvetica Neue", Arial, sans-serif;
@@ -119,6 +129,50 @@
   --glow-lime: radial-gradient(closest-side, rgb(211 250 83 / 0.35), rgb(211 250 83 / 0));
 
   color-scheme: light;
+}
+
+/*
+ * Dark theme. `data-theme` is set before first paint (lib/theme.ts). Only roles that change
+ * are listed: lime, the forest ramp and the -500 fills under white text stay as they are.
+ */
+:root[data-theme="dark"] {
+  --color-surface: #16201a;
+  --color-heading: #d5e2d9;
+  --color-hero: #0a3d1c;
+  --color-hero-hover: #12502a;
+  --color-switch-off: #3a4a3f;
+  --color-forest-50: #1f2e25;
+
+  --color-cream-100: #0c130e;
+  --color-cream-200: #223028;
+  --color-sage-100: #1f2c24;
+
+  --color-ink-900: #f1f4f1;
+  --color-ink-800: #e2e8e3;
+  --color-ink-700: #cfd9d2;
+  --color-ink-500: #9aaa9f;
+  --color-ink-300: #66776c;
+  --color-ink-200: #2a372e;
+  --color-ink-100: #1f2a23;
+
+  --color-positive-600: #5fd08a;
+  --color-negative-600: #f08a78;
+  --color-warning-600: #f0bd6a;
+  --color-info-600: #93b4f5;
+  --color-positive-100: color-mix(in srgb, var(--color-positive-500) 16%, var(--color-surface));
+  --color-negative-100: color-mix(in srgb, var(--color-negative-500) 16%, var(--color-surface));
+  --color-warning-100: color-mix(in srgb, var(--color-warning-500) 16%, var(--color-surface));
+  --color-info-100: color-mix(in srgb, var(--color-info-500) 16%, var(--color-surface));
+
+  --color-series-1: #bcd0c3;
+  --color-series-6: #8fae9c;
+  --color-series-8: #4d7a61;
+  --color-series-10: #5c9a74;
+
+  --border-subtle: #2a372e;
+  --border-default: #3a4a3f;
+
+  color-scheme: dark;
 }
 
 html {
@@ -246,7 +300,7 @@ details[open]:not(.is-closing) > summary .chevron {
    */
   .card {
     border-radius: var(--radius-card);
-    background: #fff;
+    background: var(--color-surface);
     box-shadow: var(--shadow-sm);
   }
 
@@ -262,7 +316,7 @@ details[open]:not(.is-closing) > summary .chevron {
 
   .card-forest {
     border-radius: var(--radius-card);
-    background: var(--color-forest-800);
+    background: var(--color-hero);
     color: var(--color-forest-200);
   }
 
@@ -271,7 +325,7 @@ details[open]:not(.is-closing) > summary .chevron {
     width: 100%;
     height: 52px;
     padding: 0 16px;
-    background: #fff;
+    background: var(--color-surface);
     border: 1px solid var(--border-default);
     border-radius: var(--radius-input);
     font-family: var(--font-sans);
@@ -283,7 +337,7 @@ details[open]:not(.is-closing) > summary .chevron {
   }
   .field:focus {
     outline: none;
-    border-color: var(--color-forest-800);
+    border-color: var(--color-heading);
   }
   .field::placeholder {
     color: var(--color-ink-300);
@@ -328,12 +382,12 @@ details[open]:not(.is-closing) > summary .chevron {
   }
 
   .btn-primary {
-    background: var(--color-forest-800);
+    background: var(--color-hero);
     color: #fff;
-    border-color: var(--color-forest-800);
+    border-color: var(--color-hero);
   }
   .btn-primary:hover:not(:disabled) {
-    background: var(--color-forest-700);
+    background: var(--color-hero-hover);
   }
 
   .btn-accent {
@@ -347,8 +401,8 @@ details[open]:not(.is-closing) > summary .chevron {
 
   .btn-outline {
     background: transparent;
-    color: var(--color-forest-800);
-    border-color: var(--color-forest-800);
+    color: var(--color-heading);
+    border-color: var(--color-heading);
   }
   .btn-outline:hover:not(:disabled) {
     background: var(--color-forest-50);
@@ -356,7 +410,7 @@ details[open]:not(.is-closing) > summary .chevron {
 
   .btn-ghost {
     background: transparent;
-    color: var(--color-forest-800);
+    color: var(--color-heading);
   }
   .btn-ghost:hover:not(:disabled) {
     background: var(--color-forest-50);
@@ -380,7 +434,7 @@ details[open]:not(.is-closing) > summary .chevron {
     padding: 0 18px;
     border: 1px solid var(--border-default);
     border-radius: 999px;
-    background: #fff;
+    background: var(--color-surface);
     color: var(--color-ink-700);
     font-size: 14px;
     font-weight: 500;
@@ -390,12 +444,12 @@ details[open]:not(.is-closing) > summary .chevron {
     transition-property: background-color, color, border-color;
   }
   .chip:hover {
-    border-color: var(--color-forest-800);
-    color: var(--color-forest-800);
+    border-color: var(--color-heading);
+    color: var(--color-heading);
   }
   .chip-on {
-    background: var(--color-forest-800);
-    border-color: var(--color-forest-800);
+    background: var(--color-hero);
+    border-color: var(--color-hero);
     color: #fff;
     font-weight: 600;
   }

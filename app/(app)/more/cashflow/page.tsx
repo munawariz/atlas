@@ -41,7 +41,7 @@ export default async function CashflowPage({
           <Link
             href="/more"
             aria-label="Back to more"
-            className="-ml-2 inline-flex h-9 w-9 items-center justify-center rounded-full text-forest-800 no-underline"
+            className="-ml-2 inline-flex h-9 w-9 items-center justify-center rounded-full text-heading no-underline"
           >
             <ChevronLeft size={20} />
           </Link>
@@ -51,7 +51,7 @@ export default async function CashflowPage({
         </div>
         <Link
           href={`/more/budgets?m=${monthKey}`}
-          className="shrink-0 text-[13px] font-semibold text-forest-800 no-underline"
+          className="shrink-0 text-[13px] font-semibold text-heading no-underline"
         >
           Edit budgets →
         </Link>
@@ -92,7 +92,7 @@ export default async function CashflowPage({
           return (
             <section key={s.kind}>
               <h2 className="label mb-3">{s.label}</h2>
-              <div className="overflow-hidden rounded-[var(--radius-card)] bg-white shadow-[var(--shadow-xs)]">
+              <div className="overflow-hidden rounded-[var(--radius-card)] bg-surface shadow-[var(--shadow-xs)]">
                 {s.ids.map((id, i) => (
                   <CashflowLineButton key={id} id={id} first={i === 0} />
                 ))}
@@ -127,7 +127,7 @@ export default async function CashflowPage({
               Buy targets you are holding off on. Still reserved in the total above, so a
               skipped month is not a miss.
             </p>
-            <div className="overflow-hidden rounded-[var(--radius-card)] bg-white shadow-[var(--shadow-xs)]">
+            <div className="overflow-hidden rounded-[var(--radius-card)] bg-surface shadow-[var(--shadow-xs)]">
               {waitingLines.map((st, i) => (
                 <Link
                   key={st.ticker}
@@ -154,7 +154,7 @@ export default async function CashflowPage({
         {plan.autoItems.length > 0 && (
           <section>
             <h2 className="label mb-3">Committed (fixed)</h2>
-            <div className="overflow-hidden rounded-[var(--radius-card)] bg-white shadow-[var(--shadow-xs)]">
+            <div className="overflow-hidden rounded-[var(--radius-card)] bg-surface shadow-[var(--shadow-xs)]">
               {plan.autoItems.map((a, i) => (
                 <div
                   key={a.key}
@@ -183,7 +183,7 @@ export default async function CashflowPage({
         )}
 
         {nothing && (
-          <p className="rounded-[var(--radius-card)] bg-white px-5 py-8 text-center text-[14px] text-ink-500 shadow-[var(--shadow-xs)]">
+          <p className="rounded-[var(--radius-card)] bg-surface px-5 py-8 text-center text-[14px] text-ink-500 shadow-[var(--shadow-xs)]">
             Nothing planned for this month yet. Set some budgets to see what it
             should do.
           </p>

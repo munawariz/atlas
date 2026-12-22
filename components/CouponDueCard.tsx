@@ -22,7 +22,7 @@ export interface CouponDueItem {
  */
 export default function CouponDueCard({ items }: { items: CouponDueItem[] }) {
   return (
-    <section className="overflow-hidden rounded-[var(--radius-card)] bg-white shadow-[var(--shadow-xs)]">
+    <section className="overflow-hidden rounded-[var(--radius-card)] bg-surface shadow-[var(--shadow-xs)]">
       <div className="flex items-center justify-between px-4 pb-1.5 pt-3.5">
         <h2 className="label">Coupon due this week</h2>
       </div>
@@ -59,7 +59,7 @@ function CouponRow({ item }: { item: CouponDueItem }) {
   return (
     <li className="space-y-2 border-t border-[var(--border-subtle)] px-4 py-3">
       <div className="flex items-center gap-3">
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-lime-200 text-forest-800">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-lime-200 text-on-lime">
           <Calendar size={16} />
         </span>
         <span className="min-w-0 flex-1">
@@ -88,7 +88,7 @@ function CouponRow({ item }: { item: CouponDueItem }) {
               <button
                 type="button"
                 onClick={() => setEditing(true)}
-                className="text-[13px] font-semibold text-forest-800"
+                className="text-[13px] font-semibold text-heading"
               >
                 Edit
               </button>

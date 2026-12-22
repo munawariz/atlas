@@ -28,7 +28,7 @@ export function ForexAddCurrency() {
             await addForexAccount(formData);
             setOpen(false);
           }}
-          className="space-y-2 rounded-[var(--radius-card)] bg-white p-4 shadow-[var(--shadow-xs)]"
+          className="space-y-2 rounded-[var(--radius-card)] bg-surface p-4 shadow-[var(--shadow-xs)]"
         >
           <div className="label">Add a currency</div>
 

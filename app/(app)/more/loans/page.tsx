@@ -93,7 +93,7 @@ export default async function LoansPage({
         <Link
           href="/more"
           aria-label="Back to more"
-          className="-ml-2 inline-flex h-9 w-9 items-center justify-center rounded-full text-forest-800 no-underline"
+          className="-ml-2 inline-flex h-9 w-9 items-center justify-center rounded-full text-heading no-underline"
         >
           <ChevronLeft size={20} />
         </Link>
@@ -102,7 +102,7 @@ export default async function LoansPage({
         </h1>
       </header>
 
-      <section className="rounded-[var(--radius-card)] bg-forest-800 p-5 on-forest">
+      <section className="rounded-[var(--radius-card)] bg-hero p-5 on-forest">
         <div className="label" style={{ color: "var(--color-forest-300)" }}>
           Owed to you
         </div>
@@ -125,7 +125,7 @@ export default async function LoansPage({
       </nav>
 
       {groups.length === 0 ? (
-        <div className="rounded-[var(--radius-card)] bg-white px-5 py-8 text-center text-[14px] text-ink-500 shadow-[var(--shadow-xs)]">
+        <div className="rounded-[var(--radius-card)] bg-surface px-5 py-8 text-center text-[14px] text-ink-500 shadow-[var(--shadow-xs)]">
           {loans.length === 0
             ? "Nobody owes you anything yet."
             : tab === "finished"

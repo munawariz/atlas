@@ -73,7 +73,7 @@ export default async function WalletsPage() {
         <Link
           href="/more"
           aria-label="Back to more"
-          className="-ml-2 inline-flex h-9 w-9 items-center justify-center rounded-full text-forest-800 no-underline"
+          className="-ml-2 inline-flex h-9 w-9 items-center justify-center rounded-full text-heading no-underline"
         >
           <ChevronLeft size={20} />
         </Link>
@@ -87,7 +87,7 @@ export default async function WalletsPage() {
         investment buckets sit outside it. If a balance is off, open a wallet&rsquo;s
         menu and choose <strong>Match real balance</strong>. A credit card is a wallet
         too, one that runs negative by what you owe; add it on{" "}
-        <Link href="/more/cards" className="font-semibold text-forest-800">
+        <Link href="/more/cards" className="font-semibold text-heading">
           Credit cards
         </Link>{" "}
         so it gets a bill and a due date.

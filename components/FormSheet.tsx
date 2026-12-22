@@ -82,11 +82,11 @@ export default function FormSheet({
             type="button"
             aria-label="Close"
             onClick={() => setOpen(false)}
-            className="absolute inset-0 h-full w-full cursor-default bg-ink-900/40"
+            className="absolute inset-0 h-full w-full cursor-default bg-black/40"
           />
 
           <div
-            className="absolute inset-x-0 bottom-0 mx-auto flex max-h-[85dvh] max-w-md flex-col rounded-t-[var(--radius-card-lg)] bg-white safe-bottom"
+            className="absolute inset-x-0 bottom-0 mx-auto flex max-h-[85dvh] max-w-md flex-col rounded-t-[var(--radius-card-lg)] bg-surface safe-bottom"
             style={{
               boxShadow: "var(--shadow-float)",
               animation: "rise 0.34s var(--ease-standard) both",

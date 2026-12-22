@@ -48,7 +48,7 @@ export default function PrivacyToggle({
       aria-pressed={hidden}
       title={label}
       className={`inline-flex h-10 w-10 items-center justify-center rounded-full shadow-[var(--shadow-xs)] transition-colors ${
-        hidden ? "bg-forest-800 text-lime-500" : `bg-white ${className}`
+        hidden ? "bg-hero text-lime-500" : `bg-surface ${className}`
       }`}
     >
       <Glyph size={18} />

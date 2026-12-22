@@ -59,7 +59,7 @@ export default function StockTargetRow({
   const pct = lots > 0 ? (bought / lots) * 100 : 0;
 
   return (
-    <div className="rounded-[var(--radius-card)] bg-white p-4 shadow-[var(--shadow-xs)]">
+    <div className="rounded-[var(--radius-card)] bg-surface p-4 shadow-[var(--shadow-xs)]">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
@@ -82,7 +82,7 @@ export default function StockTargetRow({
 
         <div className="mt-2 h-2 overflow-hidden rounded-full bg-cream-200">
           <div
-            className="h-full rounded-full bg-forest-800"
+            className="h-full rounded-full bg-series-1"
             style={{ width: `${Math.min(100, pct)}%` }}
           />
         </div>

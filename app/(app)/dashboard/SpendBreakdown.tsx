@@ -75,7 +75,7 @@ export default function SpendBreakdown({
 
   if (slices.length === 0 || total <= 0) {
     return (
-      <p className="rounded-[var(--radius-card)] bg-white px-5 py-8 text-center text-[14px] text-ink-500 shadow-[var(--shadow-xs)]">
+      <p className="rounded-[var(--radius-card)] bg-surface px-5 py-8 text-center text-[14px] text-ink-500 shadow-[var(--shadow-xs)]">
         No spending recorded this month.
       </p>
     );
@@ -93,7 +93,7 @@ export default function SpendBreakdown({
   const activeColor = isolated == null ? null : SERIES[isolated % SERIES.length];
 
   return (
-    <div className="rounded-[var(--radius-card)] bg-white p-4 shadow-[var(--shadow-xs)]">
+    <div className="rounded-[var(--radius-card)] bg-surface p-4 shadow-[var(--shadow-xs)]">
       <div className="flex justify-center">
         <svg
           width={SIZE}

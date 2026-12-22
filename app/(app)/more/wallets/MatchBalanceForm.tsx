@@ -66,7 +66,7 @@ export default function MatchBalanceForm({
         <label htmlFor="real-balance" className="label mb-1 block">
           Real balance
         </label>
-        <div className="flex items-baseline gap-2 border-b-2 border-forest-800 pb-1">
+        <div className="flex items-baseline gap-2 border-b-2 border-heading pb-1">
           <button
             type="button"
             onClick={() => setNegative((n) => !n)}

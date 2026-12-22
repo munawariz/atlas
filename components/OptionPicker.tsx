@@ -122,11 +122,11 @@ export default function OptionPicker({
             type="button"
             aria-label="Close"
             onClick={() => setOpen(false)}
-            className="absolute inset-0 h-full w-full cursor-default bg-ink-900/40"
+            className="absolute inset-0 h-full w-full cursor-default bg-black/40"
           />
 
           <div
-            className="absolute inset-x-0 bottom-0 flex max-h-[75dvh] flex-col rounded-t-[var(--radius-card-lg)] bg-white safe-bottom"
+            className="absolute inset-x-0 bottom-0 flex max-h-[75dvh] flex-col rounded-t-[var(--radius-card-lg)] bg-surface safe-bottom"
             style={{
               boxShadow: "var(--shadow-float)",
               animation: "rise 0.34s var(--ease-standard) both",
@@ -179,13 +179,13 @@ export default function OptionPicker({
                       aria-pressed={active}
                       className={`flex w-full items-center justify-between gap-3 rounded-[var(--radius-input)] px-3 py-3 text-left text-[15px] transition-colors ${
                         active
-                          ? "bg-forest-50 font-semibold text-forest-800"
+                          ? "bg-forest-50 font-semibold text-heading"
                           : "text-ink-700 hover:bg-cream-100"
                       }`}
                     >
                       <span className="truncate">{option.name}</span>
                       {active && (
-                        <Check size={18} className="shrink-0 text-forest-800" />
+                        <Check size={18} className="shrink-0 text-heading" />
                       )}
                     </button>
                   );

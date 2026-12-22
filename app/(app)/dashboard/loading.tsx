@@ -6,9 +6,9 @@ export default function Loading() {
   return (
     <div className="space-y-3" aria-busy="true" aria-live="polite">
       <span className="sr-only">Loading</span>
-      <div className="h-11 animate-pulse rounded-[var(--radius-card)] bg-white shadow-[var(--shadow-xs)]" />
-      <div className="h-[300px] animate-pulse rounded-[var(--radius-card)] bg-forest-800" />
-      <div className="animate-pulse space-y-2 rounded-[var(--radius-card)] bg-white p-4 shadow-[var(--shadow-xs)]">
+      <div className="h-11 animate-pulse rounded-[var(--radius-card)] bg-surface shadow-[var(--shadow-xs)]" />
+      <div className="h-[300px] animate-pulse rounded-[var(--radius-card)] bg-hero" />
+      <div className="animate-pulse space-y-2 rounded-[var(--radius-card)] bg-surface p-4 shadow-[var(--shadow-xs)]">
         {[0, 1, 2].map((i) => (
           <div key={i} className="h-12 rounded-[10px] bg-cream-100" />
         ))}
@@ -16,7 +16,7 @@ export default function Loading() {
       {[0, 1].map((i) => (
         <div
           key={i}
-          className="h-[120px] animate-pulse rounded-[var(--radius-card)] bg-white shadow-[var(--shadow-xs)]"
+          className="h-[120px] animate-pulse rounded-[var(--radius-card)] bg-surface shadow-[var(--shadow-xs)]"
           style={{ animationDelay: `${i * 0.06}s` }}
         />
       ))}

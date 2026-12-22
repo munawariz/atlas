@@ -88,7 +88,7 @@ export default function Reorderable({
           ids={draft}
           onChange={setDraft}
           renderItem={(id, { handleProps }) => (
-            <div className="flex items-center gap-1 rounded-[var(--radius-card)] bg-white px-3 py-1 shadow-[var(--shadow-xs)]">
+            <div className="flex items-center gap-1 rounded-[var(--radius-card)] bg-surface px-3 py-1 shadow-[var(--shadow-xs)]">
               <DragHandle {...handleProps} label={names.get(id) ?? ""} />
               <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-ink-900">
                 {names.get(id)}
@@ -98,7 +98,7 @@ export default function Reorderable({
                 disabled={draft[0] === id}
                 onClick={() => setDraft(moveItem(draft, draft.indexOf(id), 0))}
                 aria-label={`Move ${names.get(id)} to top`}
-                className="inline-flex h-11 shrink-0 items-center rounded-full px-3 text-[13px] font-semibold text-forest-800 disabled:text-ink-300"
+                className="inline-flex h-11 shrink-0 items-center rounded-full px-3 text-[13px] font-semibold text-heading disabled:text-ink-300"
               >
                 To top
               </button>

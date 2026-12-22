@@ -65,7 +65,7 @@ function rise(i: number): CSSProperties {
   return { animation: "var(--animate-rise)", animationDelay: `${Math.min(i, 4) * 40}ms` };
 }
 
-const CARD = "rounded-[var(--radius-card)] bg-white shadow-[var(--shadow-xs)]";
+const CARD = "rounded-[var(--radius-card)] bg-surface shadow-[var(--shadow-xs)]";
 
 export default async function DashboardPage({
   searchParams,
@@ -371,7 +371,7 @@ export default async function DashboardPage({
           <div className="space-y-3">
             {/* --- Net worth hero -------------------------------------- */}
             <section
-              className="rounded-[var(--radius-card)] bg-forest-800 p-5 on-forest"
+              className="rounded-[var(--radius-card)] bg-hero p-5 on-forest"
               style={rise(0)}
             >
               <div className="flex items-start justify-between gap-2">
@@ -381,7 +381,7 @@ export default async function DashboardPage({
                 <Link
                   href="/charts"
                   aria-label="Open charts"
-                  className="-mr-2 -mt-2 inline-flex h-11 w-11 items-center justify-center rounded-full text-forest-200 no-underline transition-colors hover:bg-forest-700"
+                  className="-mr-2 -mt-2 inline-flex h-11 w-11 items-center justify-center rounded-full text-forest-200 no-underline transition-colors hover:bg-hero-hover"
                 >
                   <LineChart size={20} />
                 </Link>
@@ -546,7 +546,7 @@ export default async function DashboardPage({
                   {attention.length > attentionShown.length && (
                     <Link
                       href="/more/recurring"
-                      className="flex min-h-11 items-center justify-between border-t border-[var(--border-subtle)] px-4 text-[13px] font-semibold text-forest-800 no-underline"
+                      className="flex min-h-11 items-center justify-between border-t border-[var(--border-subtle)] px-4 text-[13px] font-semibold text-heading no-underline"
                     >
                       See all {attention.length}
                       <ChevronRight size={16} className="text-ink-300" />
@@ -597,7 +597,7 @@ export default async function DashboardPage({
                     <RingGrid rows={dailyRows.slice(0, 3)} />
                     {dailyRows.length > 3 && (
                       <details className="mt-2">
-                        <summary className="flex min-h-9 items-center justify-between text-[13px] font-semibold text-forest-800">
+                        <summary className="flex min-h-9 items-center justify-between text-[13px] font-semibold text-heading">
                           Show {dailyRows.length - 3} more
                           <span className="chevron text-ink-300">
                             <ChevronRight size={16} />
@@ -611,7 +611,7 @@ export default async function DashboardPage({
 
                 <Link
                   href={`/history?d=${day}`}
-                  className="mt-3 flex min-h-11 items-center justify-between border-t border-[var(--border-subtle)] text-[13px] font-semibold text-forest-800 no-underline"
+                  className="mt-3 flex min-h-11 items-center justify-between border-t border-[var(--border-subtle)] text-[13px] font-semibold text-heading no-underline"
                 >
                   {dayExpenseTxns.length > 0
                     ? `See ${dayExpenseTxns.length} transaction${dayExpenseTxns.length === 1 ? "" : "s"} ${day === today ? "today" : "this day"}`
@@ -633,7 +633,7 @@ export default async function DashboardPage({
                 </p>
                 <Link
                   href="/more/budgets"
-                  className="mt-3 inline-block text-[13px] font-semibold text-forest-800"
+                  className="mt-3 inline-block text-[13px] font-semibold text-heading"
                 >
                   Set budgets →
                 </Link>
@@ -643,7 +643,7 @@ export default async function DashboardPage({
                 <h2 className="label">{monthLabel} · left to spend</h2>
                 <p className="mt-1 text-[13px] text-ink-500">
                   No expense limits yet.{" "}
-                  <Link href="/more/budgets" className="font-semibold text-forest-800">
+                  <Link href="/more/budgets" className="font-semibold text-heading">
                     Set expense limits
                   </Link>
                 </p>
@@ -680,7 +680,7 @@ export default async function DashboardPage({
                       background:
                         spentPctOfLimits > 100
                           ? "var(--color-negative-500)"
-                          : "var(--color-forest-800)",
+                          : "var(--color-series-1)",
                       transition: "width 340ms var(--ease-standard)",
                     }}
                   />
@@ -767,7 +767,7 @@ const TILE: Record<AttentionTone, string> = {
   warning: "bg-warning-100 text-warning-600",
   over: "bg-negative-100 text-negative-600",
   overdue: "bg-warning-100 text-warning-600",
-  due: "bg-lime-200 text-forest-800",
+  due: "bg-lime-200 text-on-lime",
 };
 
 function dueRow(item: RecurringItem, today: string, tone: "overdue" | "due"): AttentionRow {
@@ -844,7 +844,7 @@ function SetupStep({
     <>
       <span
         className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[13px] font-bold ${
-          done ? "bg-forest-800 text-white" : "bg-cream-200 text-ink-700"
+          done ? "bg-hero text-white" : "bg-cream-200 text-ink-700"
         }`}
       >
         {done ? <Check size={14} /> : n}
@@ -962,13 +962,13 @@ async function InstallmentsTab({
 
   if (populated.length === 0) {
     return (
-      <div className="rounded-[var(--radius-card)] bg-white px-5 py-8 text-center shadow-[var(--shadow-xs)]">
+      <div className="rounded-[var(--radius-card)] bg-surface px-5 py-8 text-center shadow-[var(--shadow-xs)]">
         <p className="text-[14px] text-ink-500">
           No installments running in {formatMonth(monthKey)}.
         </p>
         <Link
           href="/more/paylater"
-          className="mt-2 inline-block text-[13px] font-semibold text-forest-800"
+          className="mt-2 inline-block text-[13px] font-semibold text-heading"
         >
           Manage installments →
         </Link>
@@ -995,7 +995,7 @@ async function InstallmentsTab({
               </span>
             </div>
 
-            <div className="overflow-hidden rounded-[var(--radius-card)] bg-white shadow-[var(--shadow-xs)]">
+            <div className="overflow-hidden rounded-[var(--radius-card)] bg-surface shadow-[var(--shadow-xs)]">
               {group.items.map((item, i) => (
                 <div
                   key={item.id}
@@ -1128,11 +1128,11 @@ function SavingInvestmentTab({
       <section>
         <h2 className="label mb-4">Stock buy targets · {formatMonth(monthKey)}</h2>
         {targets.length === 0 ? (
-          <div className="rounded-[var(--radius-card)] bg-white px-5 py-6 text-center shadow-[var(--shadow-xs)]">
+          <div className="rounded-[var(--radius-card)] bg-surface px-5 py-6 text-center shadow-[var(--shadow-xs)]">
             <p className="text-[14px] text-ink-500">No buy targets set.</p>
             <Link
               href={`/stocks/targets?m=${monthKey}`}
-              className="mt-2 inline-block text-[13px] font-semibold text-forest-800"
+              className="mt-2 inline-block text-[13px] font-semibold text-heading"
             >
               Set targets →
             </Link>
@@ -1150,7 +1150,7 @@ function SavingInvestmentTab({
               return (
                 <div
                   key={target.ticker}
-                  className="rounded-[var(--radius-card)] bg-white p-4 shadow-[var(--shadow-xs)]"
+                  className="rounded-[var(--radius-card)] bg-surface p-4 shadow-[var(--shadow-xs)]"
                 >
                   <div className="flex items-baseline justify-between gap-2">
                     <span className="text-[15px] font-semibold text-ink-900">
@@ -1164,7 +1164,7 @@ function SavingInvestmentTab({
 
                   <div className="mt-2 h-2 overflow-hidden rounded-full bg-cream-200">
                     <div
-                      className="h-full rounded-full bg-forest-800"
+                      className="h-full rounded-full bg-series-1"
                       style={{ width: `${Math.min(100, pct)}%` }}
                     />
                   </div>
@@ -1196,7 +1196,7 @@ function SavingInvestmentTab({
           ].map((cell) => (
             <div
               key={cell.label}
-              className="rounded-[var(--radius-card)] bg-white p-4 shadow-[var(--shadow-xs)]"
+              className="rounded-[var(--radius-card)] bg-surface p-4 shadow-[var(--shadow-xs)]"
             >
               <div className="label">{cell.label}</div>
               <div className="mt-0.5 font-display text-[18px] font-bold text-ink-900 tabular-nums">
@@ -1216,7 +1216,7 @@ function SavingInvestmentTab({
               .map((bucket) => (
                 <div
                   key={bucket.name}
-                  className="rounded-[var(--radius-card)] bg-white p-3 shadow-[var(--shadow-xs)]"
+                  className="rounded-[var(--radius-card)] bg-surface p-3 shadow-[var(--shadow-xs)]"
                 >
                   <div className="flex items-baseline justify-between gap-2">
                     <span className="truncate text-[14px] font-medium text-ink-900">
@@ -1237,7 +1237,7 @@ function SavingInvestmentTab({
                         background:
                           bucket.kind === "saving"
                             ? "var(--color-info-500)"
-                            : "var(--color-forest-800)",
+                            : "var(--color-series-1)",
                       }}
                     />
                   </div>
@@ -1247,7 +1247,7 @@ function SavingInvestmentTab({
         )}
 
         {bucketRows.length === 0 && (
-          <p className="mt-2 rounded-[var(--radius-card)] bg-white px-5 py-6 text-center text-[14px] text-ink-500 shadow-[var(--shadow-xs)]">
+          <p className="mt-2 rounded-[var(--radius-card)] bg-surface px-5 py-6 text-center text-[14px] text-ink-500 shadow-[var(--shadow-xs)]">
             Nothing set aside this month.
           </p>
         )}

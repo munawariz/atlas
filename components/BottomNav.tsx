@@ -106,7 +106,7 @@ export default function BottomNav({
 
   return (
     <>
-      <nav className="sticky bottom-0 z-30 mt-auto border-t border-[var(--border-subtle)] bg-white safe-bottom">
+      <nav className="sticky bottom-0 z-30 mt-auto border-t border-[var(--border-subtle)] bg-surface safe-bottom">
       <div className="mx-auto flex max-w-md items-start justify-around px-3 pt-3 pb-2">
         {SLOTS.map((slot) => {
           const active = activeHref === slot.href;
@@ -123,12 +123,12 @@ export default function BottomNav({
                 className="-mt-7 flex flex-col items-center gap-1.5"
               >
                 <span
-                  className="flex h-16 w-16 items-center justify-center rounded-full bg-lime-500 text-forest-800 ring-4 ring-white transition-colors hover:bg-lime-600"
+                  className="flex h-16 w-16 items-center justify-center rounded-full bg-lime-500 text-on-lime ring-4 ring-surface transition-colors hover:bg-lime-600"
                   style={{ boxShadow: "0 18px 44px rgb(0 43 15 / 0.18)" }}
                 >
                   <slot.Icon size={28} strokeWidth={2.5} />
                 </span>
-                <span className="text-[11px] font-semibold text-forest-800">
+                <span className="text-[11px] font-semibold text-heading">
                   {slot.label}
                 </span>
               </button>
@@ -222,16 +222,16 @@ function TabBody({
   return (
     <>
       <span className="relative flex items-center justify-center">
-        <Icon size={22} className={lit ? "text-forest-800" : "text-ink-300"} />
+        <Icon size={22} className={lit ? "text-heading" : "text-ink-300"} />
         {pending && (
-          <span className="pending-reveal absolute inset-0 flex items-center justify-center bg-white">
-            <Loader size={20} className="nav-spin text-forest-800" />
+          <span className="pending-reveal absolute inset-0 flex items-center justify-center bg-surface">
+            <Loader size={20} className="nav-spin text-heading" />
           </span>
         )}
       </span>
       <span
         className={`text-[11px] font-semibold ${
-          lit ? "text-forest-800" : "text-ink-500"
+          lit ? "text-heading" : "text-ink-500"
         }`}
       >
         {label}

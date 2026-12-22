@@ -2,7 +2,9 @@ import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { Figtree, DM_Mono } from "next/font/google";
 import RegisterSW from "@/components/RegisterSW";
+import ThemeSync from "@/components/ThemeSync";
 import { BOOT_SCRIPT } from "@/lib/preferences";
+import { applyTheme, THEME_COLORS, THEME_KEY } from "@/lib/theme";
 import "./globals.css";
 
 // Substituted fonts, per the design system's own notice: no binaries were supplied with the
@@ -44,13 +46,16 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#f7f4ed",
+  // The boot script and ThemeSync put a theme-aware tag ahead of this one.
+  themeColor: THEME_COLORS.light,
   width: "device-width",
   initialScale: 1,
   maximumScale: 1,
   userScalable: false,
   viewportFit: "cover",
 };
+
+const THEME_BOOT_SCRIPT = `(${applyTheme})(${JSON.stringify(THEME_COLORS)},"${THEME_KEY}")`;
 
 export default function RootLayout({
   children,
@@ -60,10 +65,12 @@ export default function RootLayout({
       <head>
         {/* Blocking on purpose: masked amounts never flash their real value. */}
         <script dangerouslySetInnerHTML={{ __html: BOOT_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
       </head>
       <body>
         {children}
         <RegisterSW />
+        <ThemeSync />
       </body>
     </html>
   );

@@ -72,7 +72,7 @@ function AddForm({
             // Focus after the field exists; the state flush and the paint share a frame.
             requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
           }}
-          className="mb-2 flex h-11 w-full items-center gap-2 rounded-[var(--radius-card)] border border-dashed border-[var(--border-default)] px-3 text-left text-[14px] font-semibold text-forest-800"
+          className="mb-2 flex h-11 w-full items-center gap-2 rounded-[var(--radius-card)] border border-dashed border-[var(--border-default)] px-3 text-left text-[14px] font-semibold text-heading"
         >
           <Plus size={16} />
           {label}
@@ -82,7 +82,7 @@ function AddForm({
       <Collapse open={open}>
         <form
           action={formAction}
-          className="mb-2 space-y-2 rounded-[var(--radius-card)] bg-white p-3 shadow-[var(--shadow-xs)]"
+          className="mb-2 space-y-2 rounded-[var(--radius-card)] bg-surface p-3 shadow-[var(--shadow-xs)]"
         >
           {Object.entries(hidden ?? {}).map(([name, value]) => (
             <input key={name} type="hidden" name={name} value={value} />

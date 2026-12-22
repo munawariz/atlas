@@ -44,7 +44,7 @@ export default function CategoryTabs({
     <div
       key={category.id}
       id={`category-${category.id}`}
-      className="target-flash flex items-center rounded-[var(--radius-card)] bg-white shadow-[var(--shadow-xs)]"
+      className="target-flash flex items-center rounded-[var(--radius-card)] bg-surface shadow-[var(--shadow-xs)]"
     >
       <button
         type="button"
@@ -59,7 +59,7 @@ export default function CategoryTabs({
           <button
             type="submit"
             aria-label={`Restore ${category.name}`}
-            className="inline-flex h-11 items-center px-4 text-[13px] font-semibold text-forest-800"
+            className="inline-flex h-11 items-center px-4 text-[13px] font-semibold text-heading"
           >
             Restore
           </button>
@@ -85,7 +85,7 @@ export default function CategoryTabs({
           ids.length > 0 ? (
             <div className="space-y-2">{ids.map((id) => row(byId.get(id)!))}</div>
           ) : (
-            <p className="rounded-[var(--radius-card)] bg-white px-5 py-6 text-center text-[13px] text-ink-500 shadow-[var(--shadow-xs)]">
+            <p className="rounded-[var(--radius-card)] bg-surface px-5 py-6 text-center text-[13px] text-ink-500 shadow-[var(--shadow-xs)]">
               No {label} categories of your own yet.
             </p>
           )
@@ -124,7 +124,7 @@ function Closed({
   if (count === 0) return null;
   return (
     <details className="group">
-      <summary className="flex min-h-12 items-center gap-3 rounded-[var(--radius-card)] bg-white px-4 shadow-[var(--shadow-xs)]">
+      <summary className="flex min-h-12 items-center gap-3 rounded-[var(--radius-card)] bg-surface px-4 shadow-[var(--shadow-xs)]">
         <span className="flex-1 text-[15px] font-semibold text-ink-900">
           {title} ({count})
         </span>

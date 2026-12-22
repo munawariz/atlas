@@ -182,14 +182,14 @@ export default function MoveSheet({
             type="button"
             aria-label="Close"
             onClick={onClose}
-            className="absolute inset-0 h-full w-full cursor-default bg-ink-900/40"
+            className="absolute inset-0 h-full w-full cursor-default bg-black/40"
           />
 
           <form
             action={formAction}
             onTouchStart={onSheetTouchStart}
             onTouchEnd={onSheetTouchEnd}
-            className="absolute inset-x-0 bottom-0 mx-auto flex min-h-[50dvh] max-h-[80dvh] max-w-md flex-col rounded-t-[var(--radius-card-lg)] bg-white safe-bottom"
+            className="absolute inset-x-0 bottom-0 mx-auto flex min-h-[50dvh] max-h-[80dvh] max-w-md flex-col rounded-t-[var(--radius-card-lg)] bg-surface safe-bottom"
             style={{
               boxShadow: "var(--shadow-float)",
               animation: "rise 0.34s var(--ease-standard) both",
@@ -374,7 +374,7 @@ export default function MoveSheet({
           className="pointer-events-none fixed inset-x-0 bottom-28 z-40 flex justify-center px-4"
         >
           <span
-            className="inline-flex items-center gap-2 rounded-full bg-forest-800 px-5 py-2.5 text-[14px] font-semibold text-white"
+            className="inline-flex items-center gap-2 rounded-full bg-hero px-5 py-2.5 text-[14px] font-semibold text-white"
             style={{
               animation: "pop 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) both",
               boxShadow: "var(--shadow-float)",
@@ -422,8 +422,8 @@ function ChoiceGrid({
                 aria-pressed={active}
                 className={`flex h-11 items-center justify-center rounded-[var(--radius-input)] border px-3 text-[14px] transition-colors ${
                   active
-                    ? "border-forest-800 bg-forest-800 font-semibold text-white"
-                    : "border-[var(--border-default)] bg-white font-medium text-ink-700 hover:border-forest-800 hover:text-forest-800"
+                    ? "border-hero bg-hero font-semibold text-white"
+                    : "border-[var(--border-default)] bg-surface font-medium text-ink-700 hover:border-heading hover:text-heading"
                 }`}
               >
                 <span className="truncate">{option.name}</span>

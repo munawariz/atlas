@@ -26,7 +26,7 @@ export default function MathStrip({
     <div className="sticky top-[65px] z-20 -mx-4 bg-cream-100 px-4 pb-2 pt-1">
       <section
         aria-label="Plan maths"
-        className="rounded-[var(--radius-card)] bg-white p-4 shadow-[var(--shadow-xs)]"
+        className="rounded-[var(--radius-card)] bg-surface p-4 shadow-[var(--shadow-xs)]"
       >
         <dl className="space-y-1 text-[14px]">
           <div className="flex items-baseline justify-between gap-3">

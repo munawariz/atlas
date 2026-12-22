@@ -36,7 +36,7 @@ export default function HideOnOpenSwitch() {
       <span
         aria-hidden
         className={`relative h-7 w-12 shrink-0 rounded-full transition-colors ${
-          on ? "bg-forest-800" : "bg-ink-200"
+          on ? "bg-hero" : "bg-switch-off"
         }`}
       >
         <span

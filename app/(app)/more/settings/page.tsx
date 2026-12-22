@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { ChevronLeft, Download } from "@/components/icons";
 import PendingChevron from "@/components/PendingChevron";
 import { logout } from "../actions";
+import AppearanceControl from "./AppearanceControl";
 import HideOnOpenSwitch from "./HideOnOpenSwitch";
 
 export const metadata = { title: "Settings · Atlas" };
@@ -14,7 +15,7 @@ export default function SettingsPage() {
         <Link
           href="/more"
           aria-label="Back to more"
-          className="-ml-2 inline-flex h-9 w-9 items-center justify-center rounded-full text-forest-800 no-underline"
+          className="-ml-2 inline-flex h-9 w-9 items-center justify-center rounded-full text-heading no-underline"
         >
           <ChevronLeft size={20} />
         </Link>
@@ -23,8 +24,12 @@ export default function SettingsPage() {
         </h1>
       </header>
 
+      <Section title="Appearance">
+        <AppearanceControl />
+      </Section>
+
       <Section title="Privacy">
-        <div className="overflow-hidden rounded-[var(--radius-card)] bg-white shadow-[var(--shadow-xs)]">
+        <div className="overflow-hidden rounded-[var(--radius-card)] bg-surface shadow-[var(--shadow-xs)]">
           <HideOnOpenSwitch />
         </div>
       </Section>
@@ -32,9 +37,9 @@ export default function SettingsPage() {
       <Section title="Data">
         <Link
           href="/backup"
-          className="flex items-center gap-3 rounded-[var(--radius-card)] bg-forest-800 p-4 no-underline"
+          className="flex items-center gap-3 rounded-[var(--radius-card)] bg-hero p-4 no-underline"
         >
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-lime-500 text-forest-800">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-lime-500 text-on-lime">
             <Download size={20} />
           </span>
           <span className="flex-1">
@@ -60,7 +65,7 @@ export default function SettingsPage() {
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="space-y-2">
+    <section className="flex flex-col gap-2">
       <h2 className="px-1 text-[12px] font-semibold uppercase tracking-[0.08em] text-ink-500">
         {title}
       </h2>

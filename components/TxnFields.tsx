@@ -51,21 +51,21 @@ export const TYPE_ACCENT: Record<
     onText: "text-white",
   },
   investment: {
-    on: "bg-forest-800 text-white border-forest-800",
-    dot: "bg-forest-800",
-    pill: "bg-forest-800",
+    on: "bg-hero text-white border-hero",
+    dot: "bg-hero",
+    pill: "bg-hero",
     onText: "text-white",
   },
   transfer: {
-    on: "bg-warning-500 text-forest-900 border-warning-500",
+    on: "bg-warning-500 text-on-lime border-warning-500",
     dot: "bg-warning-500",
     pill: "bg-warning-500",
-    onText: "text-forest-900",
+    onText: "text-on-lime",
   },
   withdrawal: {
-    on: "bg-info-600 text-white border-info-600",
-    dot: "bg-info-600",
-    pill: "bg-info-600",
+    on: "bg-info-fill text-white border-info-fill",
+    dot: "bg-info-fill",
+    pill: "bg-info-fill",
     onText: "text-white",
   },
 };
@@ -202,7 +202,7 @@ export default function TxnFields({
                 commitTypeChange(pendingType);
                 setPendingType(null);
               }}
-              className="btn btn-sm bg-warning-500 text-forest-900"
+              className="btn btn-sm bg-warning-500 text-on-lime"
             >
               Continue
             </button>
@@ -289,7 +289,7 @@ export default function TxnFields({
       )}
 
       {/* --- Amount, last, matching Add ------------------------------------- */}
-      <div className="rounded-[var(--radius-card)] bg-white px-5 py-6 text-center shadow-[var(--shadow-sm)]">
+      <div className="rounded-[var(--radius-card)] bg-surface px-5 py-6 text-center shadow-[var(--shadow-sm)]">
         <div className="label mb-2">Amount</div>
         <div className="flex h-[52px] items-center justify-center gap-2">
           <span className="font-display text-[20px] font-bold text-ink-300">

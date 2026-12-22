@@ -48,12 +48,12 @@ export default function DaySwitcher({ day }: { day: string }) {
 
   return (
     <div className={`transition-opacity ${pending ? "opacity-50" : ""}`}>
-      <div className="flex items-center justify-between rounded-[var(--radius-card)] bg-white px-2 py-2 shadow-[var(--shadow-xs)]">
+      <div className="flex items-center justify-between rounded-[var(--radius-card)] bg-surface px-2 py-2 shadow-[var(--shadow-xs)]">
         <button
           type="button"
           onClick={() => go(stepMonth(day, -1))}
           aria-label="Previous month"
-          className="inline-flex h-10 w-10 items-center justify-center rounded-full text-forest-800 transition-colors hover:bg-forest-50"
+          className="inline-flex h-10 w-10 items-center justify-center rounded-full text-heading transition-colors hover:bg-forest-50"
         >
           <ChevronLeft size={20} />
         </button>
@@ -69,7 +69,7 @@ export default function DaySwitcher({ day }: { day: string }) {
           type="button"
           onClick={() => go(stepMonth(day, 1))}
           aria-label="Next month"
-          className="inline-flex h-10 w-10 items-center justify-center rounded-full text-forest-800 transition-colors hover:bg-forest-50"
+          className="inline-flex h-10 w-10 items-center justify-center rounded-full text-heading transition-colors hover:bg-forest-50"
         >
           <ChevronRight size={20} />
         </button>
@@ -80,7 +80,7 @@ export default function DaySwitcher({ day }: { day: string }) {
           type="button"
           onClick={() => go(stepDay(day, -1))}
           aria-label="Previous day"
-          className="inline-flex h-8 w-8 items-center justify-center rounded-full text-ink-500 transition-colors hover:bg-forest-50 hover:text-forest-800"
+          className="inline-flex h-8 w-8 items-center justify-center rounded-full text-ink-500 transition-colors hover:bg-forest-50 hover:text-heading"
         >
           <ChevronLeft size={16} />
         </button>
@@ -105,7 +105,7 @@ export default function DaySwitcher({ day }: { day: string }) {
           type="button"
           onClick={() => go(stepDay(day, 1))}
           aria-label="Next day"
-          className="inline-flex h-8 w-8 items-center justify-center rounded-full text-ink-500 transition-colors hover:bg-forest-50 hover:text-forest-800"
+          className="inline-flex h-8 w-8 items-center justify-center rounded-full text-ink-500 transition-colors hover:bg-forest-50 hover:text-heading"
         >
           <ChevronRight size={16} />
         </button>

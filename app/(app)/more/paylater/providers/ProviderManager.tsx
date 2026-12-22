@@ -36,7 +36,7 @@ export default function ProviderManager({ providers }: { providers: PaylaterProv
           ids.length > 0 ? (
             <div className="space-y-2">{ids.map((id) => row(byId.get(id)!))}</div>
           ) : (
-            <p className="rounded-[var(--radius-card)] bg-white px-5 py-8 text-center text-[14px] text-ink-500 shadow-[var(--shadow-xs)]">
+            <p className="rounded-[var(--radius-card)] bg-surface px-5 py-8 text-center text-[14px] text-ink-500 shadow-[var(--shadow-xs)]">
               No providers yet. Add one to start tracking installments.
             </p>
           )
@@ -45,7 +45,7 @@ export default function ProviderManager({ providers }: { providers: PaylaterProv
 
       {archived.length > 0 && (
         <details className="group">
-          <summary className="flex min-h-12 items-center gap-3 rounded-[var(--radius-card)] bg-white px-4 shadow-[var(--shadow-xs)]">
+          <summary className="flex min-h-12 items-center gap-3 rounded-[var(--radius-card)] bg-surface px-4 shadow-[var(--shadow-xs)]">
             <span className="flex-1 text-[15px] font-semibold text-ink-900">
               Archived ({archived.length})
             </span>

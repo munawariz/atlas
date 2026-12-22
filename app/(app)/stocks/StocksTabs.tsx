@@ -33,8 +33,8 @@ export default function StocksTabs({
           options={tabs.map((tab) => ({
             key: tab.key,
             label: tab.label,
-            pillClassName: "bg-white shadow-[var(--shadow-xs)]",
-            activeTextClassName: "text-forest-800",
+            pillClassName: "bg-surface shadow-[var(--shadow-xs)]",
+            activeTextClassName: "text-heading",
           }))}
           value={active}
           onChange={setActive}

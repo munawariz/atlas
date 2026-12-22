@@ -52,7 +52,7 @@ const MANAGE: Item[] = [
   { href: "/more/loans", label: "Lending", hint: "Money other people owe you", Icon: Coins },
   { href: "/more/categories", label: "Categories", hint: "What your transactions get labelled with", Icon: FileText },
   { href: "/charts", label: "Charts", hint: "Net worth, cash flow, categories", Icon: LineChart },
-  { href: "/more/settings", label: "Settings", hint: "Privacy, backup, log out", Icon: Star },
+  { href: "/more/settings", label: "Settings", hint: "Appearance, privacy, backup, log out", Icon: Star },
 ];
 
 export default function MorePage() {
@@ -87,9 +87,9 @@ function ItemGroup({
   items: Item[];
 }) {
   return (
-    <details className="overflow-hidden rounded-[var(--radius-card)] bg-white shadow-[var(--shadow-xs)]">
+    <details className="overflow-hidden rounded-[var(--radius-card)] bg-surface shadow-[var(--shadow-xs)]">
       <summary className="flex items-center gap-3 px-4 py-3.5">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-cream-100 text-forest-800">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-cream-100 text-heading">
           <Icon size={20} />
         </span>
         <span className="min-w-0 flex-1">
@@ -113,7 +113,7 @@ function ItemGroup({
 
 function ItemList({ items }: { items: Item[] }) {
   return (
-    <div className="overflow-hidden rounded-[var(--radius-card)] bg-white shadow-[var(--shadow-xs)]">
+    <div className="overflow-hidden rounded-[var(--radius-card)] bg-surface shadow-[var(--shadow-xs)]">
       {items.map((item, i) => (
         <Row key={item.href} item={item} first={i === 0} />
       ))}
@@ -129,7 +129,7 @@ function Row({ item, first }: { item: Item; first: boolean }) {
         first ? "" : "border-t border-[var(--border-subtle)]"
       }`}
     >
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-cream-100 text-forest-800">
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-cream-100 text-heading">
         <item.Icon size={20} />
       </span>
       <span className="min-w-0 flex-1">

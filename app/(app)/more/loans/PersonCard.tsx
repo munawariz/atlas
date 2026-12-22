@@ -42,7 +42,7 @@ export default function PersonCard({
   );
 
   return (
-    <section className="rounded-[var(--radius-card)] bg-white p-4 shadow-[var(--shadow-xs)]">
+    <section className="rounded-[var(--radius-card)] bg-surface p-4 shadow-[var(--shadow-xs)]">
       <div className="flex items-baseline justify-between gap-2">
         <h2 className="label min-w-0 truncate">{name}</h2>
         <span className="shrink-0 text-[13px] font-bold text-ink-500 tabular-nums">

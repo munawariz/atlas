@@ -18,7 +18,7 @@ const KIND_DOT: Record<CategoryKind, string> = {
   expense: "bg-negative-500",
   income: "bg-positive-500",
   saving: "bg-info-500",
-  investment: "bg-forest-800",
+  investment: "bg-series-1",
 };
 
 /** The groups list. Group order is what the Add sheet leads with, so it can be arranged. */

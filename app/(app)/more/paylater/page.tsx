@@ -160,7 +160,7 @@ export default async function PaylaterPage({
         <Link
           href="/more"
           aria-label="Back to more"
-          className="-ml-2 inline-flex h-9 w-9 items-center justify-center rounded-full text-forest-800 no-underline"
+          className="-ml-2 inline-flex h-9 w-9 items-center justify-center rounded-full text-heading no-underline"
         >
           <ChevronLeft size={20} />
         </Link>
@@ -177,7 +177,7 @@ export default async function PaylaterPage({
         two that looked least alike. The old three equal white cards rendered a COUNT ("Due 3") in
         the same slot, weight and shape as two rupiah figures (atlas-ux-plan-manage-pages.md C5).
       */}
-      <section className="rounded-[var(--radius-card)] bg-forest-800 p-5 on-forest">
+      <section className="rounded-[var(--radius-card)] bg-hero p-5 on-forest">
         <div className="label" style={{ color: "var(--color-forest-300)" }}>
           Left to pay in {formatMonth(monthKey)}
         </div>
@@ -203,7 +203,7 @@ export default async function PaylaterPage({
       </section>
 
       {populated.length === 0 ? (
-        <div className="rounded-[var(--radius-card)] bg-white px-5 py-8 text-center text-[14px] text-ink-500 shadow-[var(--shadow-xs)]">
+        <div className="rounded-[var(--radius-card)] bg-surface px-5 py-8 text-center text-[14px] text-ink-500 shadow-[var(--shadow-xs)]">
           <p>No installments running in {formatMonth(monthKey)}.</p>
           <p className="mt-1 text-[13px]">
             Add one and it&rsquo;ll show up here.
@@ -247,7 +247,7 @@ export default async function PaylaterPage({
 
       <Link
         href="/more/paylater/providers"
-        className="mx-auto flex h-11 w-fit items-center px-3 text-[13px] font-semibold text-forest-800"
+        className="mx-auto flex h-11 w-fit items-center px-3 text-[13px] font-semibold text-heading"
       >
         Providers
       </Link>

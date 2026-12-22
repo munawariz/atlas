@@ -74,7 +74,7 @@ export default async function EtfPage() {
       </header>
 
       {brokers.length === 0 ? (
-        <section className="space-y-3 rounded-[var(--radius-card)] bg-white p-5 shadow-[var(--shadow-xs)]">
+        <section className="space-y-3 rounded-[var(--radius-card)] bg-surface p-5 shadow-[var(--shadow-xs)]">
           <p className="text-[14px] text-ink-700">
             ETFs live at a broker that holds <strong>US dollars</strong>. Top up from a
             wallet at the rate you got, then record buys, sells and dividends in USD.
@@ -85,7 +85,7 @@ export default async function EtfPage() {
       ) : (
         <>
           {/* --- Hero: dollars you hold, what they paid out, and how the holdings stand --- */}
-          <section className="rounded-[var(--radius-card)] bg-forest-800 p-5 on-forest">
+          <section className="rounded-[var(--radius-card)] bg-hero p-5 on-forest">
             <div className="label" style={{ color: "var(--color-forest-300)" }}>
               USD cash
             </div>
@@ -193,7 +193,7 @@ export default async function EtfPage() {
           <section>
             <h2 className="label mb-3">Holdings</h2>
             {holdings.length === 0 ? (
-              <p className="rounded-[var(--radius-card)] bg-white px-5 py-8 text-center text-[14px] text-ink-500 shadow-[var(--shadow-xs)]">
+              <p className="rounded-[var(--radius-card)] bg-surface px-5 py-8 text-center text-[14px] text-ink-500 shadow-[var(--shadow-xs)]">
                 No ETFs held yet.
               </p>
             ) : (
@@ -201,7 +201,7 @@ export default async function EtfPage() {
                 {holdings.map((holding) => (
                   <details
                     key={holding.key}
-                    className="overflow-hidden rounded-[var(--radius-card)] bg-white shadow-[var(--shadow-xs)]"
+                    className="overflow-hidden rounded-[var(--radius-card)] bg-surface shadow-[var(--shadow-xs)]"
                   >
                     <summary className="flex items-center gap-3 px-4 py-3">
                       <span className="min-w-0 flex-1">
@@ -266,7 +266,7 @@ export default async function EtfPage() {
             )}
 
             {closed.length > 0 && (
-              <div className="mt-3 overflow-hidden rounded-[var(--radius-card)] bg-white shadow-[var(--shadow-xs)]">
+              <div className="mt-3 overflow-hidden rounded-[var(--radius-card)] bg-surface shadow-[var(--shadow-xs)]">
                 <div className="label px-4 pt-3">Sold out</div>
                 {closed.map((p) => (
                   <div
@@ -345,7 +345,7 @@ export default async function EtfPage() {
                 return multiBroker ? (
                   <details
                     key={broker.account.id}
-                    className="overflow-hidden rounded-[var(--radius-card)] bg-white shadow-[var(--shadow-xs)]"
+                    className="overflow-hidden rounded-[var(--radius-card)] bg-surface shadow-[var(--shadow-xs)]"
                   >
                     <summary className="flex items-center gap-3 px-4 py-3">
                       {head}
@@ -358,7 +358,7 @@ export default async function EtfPage() {
                 ) : (
                   <div
                     key={broker.account.id}
-                    className="overflow-hidden rounded-[var(--radius-card)] bg-white shadow-[var(--shadow-xs)]"
+                    className="overflow-hidden rounded-[var(--radius-card)] bg-surface shadow-[var(--shadow-xs)]"
                   >
                     <div className="flex items-center gap-3 px-4 py-3">{head}</div>
                     {details}
@@ -375,7 +375,7 @@ export default async function EtfPage() {
           {trades.length > 0 && (
             <section>
               <h2 className="label mb-3">Recent activity</h2>
-              <div className="overflow-hidden rounded-[var(--radius-card)] bg-white shadow-[var(--shadow-xs)]">
+              <div className="overflow-hidden rounded-[var(--radius-card)] bg-surface shadow-[var(--shadow-xs)]">
                 {trades.slice(0, 30).map((trade, i) => {
                   const inflow =
                     trade.side === "topup" ||

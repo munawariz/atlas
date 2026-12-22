@@ -477,12 +477,12 @@ export default function AddSheet({
             type="button"
             aria-label="Close"
             onClick={onClose}
-            className="absolute inset-0 h-full w-full cursor-default bg-ink-900/40"
+            className="absolute inset-0 h-full w-full cursor-default bg-black/40"
           />
 
           <Shell
             {...shellProps}
-            className="absolute inset-x-0 bottom-0 mx-auto flex min-h-[50dvh] max-h-[80dvh] max-w-md flex-col rounded-t-[var(--radius-card-lg)] bg-white safe-bottom"
+            className="absolute inset-x-0 bottom-0 mx-auto flex min-h-[50dvh] max-h-[80dvh] max-w-md flex-col rounded-t-[var(--radius-card-lg)] bg-surface safe-bottom"
             style={{
               boxShadow: "var(--shadow-float)",
               animation: "rise 0.34s var(--ease-standard) both",
@@ -608,7 +608,7 @@ export default function AddSheet({
                               type="checkbox"
                               checked={!dueEdits[dueKey(e)]?.off}
                               onChange={(ev) => editDue(e, { off: !ev.target.checked })}
-                              className="h-5 w-5 shrink-0 accent-forest-800"
+                              className="h-5 w-5 shrink-0 accent-[var(--color-series-1)]"
                             />
                             <span className="min-w-0">
                               <span className="block truncate font-semibold">{name}</span>
@@ -632,14 +632,14 @@ export default function AddSheet({
                             inputMode="numeric"
                             autoComplete="off"
                             aria-label={`Amount for ${name}`}
-                            className="h-11 w-28 shrink-0 rounded-[var(--radius-input)] border border-[var(--border-default)] bg-white px-2 text-right text-[16px] font-semibold text-ink-900 tabular-nums"
+                            className="h-11 w-28 shrink-0 rounded-[var(--radius-input)] border border-[var(--border-default)] bg-surface px-2 text-right text-[16px] font-semibold text-ink-900 tabular-nums"
                           />
                           <button
                             type="button"
                             onClick={() => skipDue(e)}
                             disabled={bulkPending}
                             aria-label={`Skip ${name} due ${formatDateShort(e.next_due)}`}
-                            className="h-11 shrink-0 px-1 font-semibold text-forest-800 disabled:opacity-60"
+                            className="h-11 shrink-0 px-1 font-semibold text-heading disabled:opacity-60"
                           >
                             Skip
                           </button>
@@ -691,7 +691,7 @@ export default function AddSheet({
                     type="button"
                     onClick={saveDrafts}
                     disabled={bulkPending || saveCount === 0}
-                    className="h-11 w-full rounded-[var(--radius-button)] bg-forest-800 text-[15px] font-semibold text-white disabled:opacity-60"
+                    className="h-11 w-full rounded-[var(--radius-button)] bg-hero text-[15px] font-semibold text-white disabled:opacity-60"
                   >
                     {bulkPending ? "Saving…" : `Save all ${saveCount}`}
                   </button>
@@ -705,10 +705,10 @@ export default function AddSheet({
                   <button
                     type="button"
                     onClick={repeatLast}
-                    className="mb-2 flex w-full items-center justify-between gap-2 rounded-[var(--radius-input)] border border-dashed border-forest-800 bg-sage-100 px-3 py-2.5 text-left"
+                    className="mb-2 flex w-full items-center justify-between gap-2 rounded-[var(--radius-input)] border border-dashed border-heading bg-sage-100 px-3 py-2.5 text-left"
                     style={{ animation: "pop 0.22s var(--ease-standard) both" }}
                   >
-                    <span className="min-w-0 flex-1 truncate text-[13px] text-forest-800">
+                    <span className="min-w-0 flex-1 truncate text-[13px] text-heading">
                       <span className="font-semibold">Repeat last</span> · Rp{" "}
                       {repeatable.amount} · {repeatable.category.name} ·{" "}
                       {repeatable.wallet.name}
@@ -740,7 +740,7 @@ export default function AddSheet({
                           className={`flex h-11 items-center justify-center gap-1.5 rounded-[var(--radius-input)] border px-3 text-[14px] transition-colors ${
                             active
                               ? `font-semibold ${TYPE_ACCENT[category.kind].on}`
-                              : "border-[var(--border-default)] bg-white font-medium text-ink-700 hover:border-forest-800 hover:text-forest-800"
+                              : "border-[var(--border-default)] bg-surface font-medium text-ink-700 hover:border-heading hover:text-heading"
                           }`}
                         >
                           <span
@@ -785,8 +785,8 @@ export default function AddSheet({
                             aria-pressed={active}
                             className={`flex h-11 items-center justify-center rounded-[var(--radius-input)] border px-3 text-[14px] transition-colors ${
                               active
-                                ? "border-forest-800 bg-forest-800 font-semibold text-white"
-                                : "border-[var(--border-default)] bg-white font-medium text-ink-700 hover:border-forest-800 hover:text-forest-800"
+                                ? "border-hero bg-hero font-semibold text-white"
+                                : "border-[var(--border-default)] bg-surface font-medium text-ink-700 hover:border-heading hover:text-heading"
                             }`}
                           >
                             <span className="truncate">{wallet.name}</span>
@@ -853,7 +853,7 @@ export default function AddSheet({
                     type="button"
                     onClick={addDraft}
                     disabled={!amount}
-                    className="mb-2 h-11 w-full rounded-[var(--radius-button)] border border-forest-800 text-[15px] font-semibold text-forest-800 disabled:opacity-40"
+                    className="mb-2 h-11 w-full rounded-[var(--radius-button)] border border-heading text-[15px] font-semibold text-heading disabled:opacity-40"
                   >
                     Add to draft
                   </button>
@@ -890,7 +890,7 @@ export default function AddSheet({
           className="pointer-events-none fixed inset-x-0 bottom-28 z-40 flex justify-center px-4"
         >
           <span
-            className="inline-flex items-center gap-2 rounded-full bg-forest-800 px-5 py-2.5 text-[14px] font-semibold text-white"
+            className="inline-flex items-center gap-2 rounded-full bg-hero px-5 py-2.5 text-[14px] font-semibold text-white"
             style={{
               animation: "pop 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) both",
               boxShadow: "var(--shadow-float)",

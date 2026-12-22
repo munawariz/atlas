@@ -16,7 +16,7 @@ export default async function ProvidersPage() {
         <Link
           href="/more/paylater"
           aria-label="Back to installments"
-          className="-ml-2 inline-flex h-9 w-9 items-center justify-center rounded-full text-forest-800 no-underline"
+          className="-ml-2 inline-flex h-9 w-9 items-center justify-center rounded-full text-heading no-underline"
         >
           <ChevronLeft size={20} />
         </Link>

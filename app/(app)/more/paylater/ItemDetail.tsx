@@ -80,11 +80,11 @@ export default function ItemDetail({
               aria-label={`${formatMonthShort(m)}, ${isPaid ? "paid" : "unpaid"}`}
               className={`inline-flex min-h-11 items-center gap-1 rounded-full px-2.5 text-[11px] font-semibold ${
                 isPaid
-                  ? "bg-lime-200 text-forest-800"
+                  ? "bg-lime-200 text-on-lime"
                   : m === monthKey
                     ? "bg-warning-100 text-warning-600"
                     : "bg-cream-200 text-ink-500"
-              } ${month === m ? "ring-2 ring-forest-800" : ""}`}
+              } ${month === m ? "ring-2 ring-heading" : ""}`}
             >
               {isPaid && <Check size={12} />}
               {formatMonthShort(m)}

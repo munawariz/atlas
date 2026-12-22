@@ -28,7 +28,7 @@ export function BudgetRowButton({ id }: { id: number }) {
     <button
       type="button"
       onClick={() => open(id)}
-      className="block w-full rounded-[var(--radius-card)] bg-white p-4 text-left shadow-[var(--shadow-xs)]"
+      className="block w-full rounded-[var(--radius-card)] bg-surface p-4 text-left shadow-[var(--shadow-xs)]"
     >
       <span className="flex items-baseline justify-between gap-3">
         <span className="min-w-0 flex-1">
@@ -63,7 +63,7 @@ export function BudgetRowButton({ id }: { id: number }) {
           aria-hidden
         >
           <span
-            className={`block h-full rounded-full ${over ? "bg-negative-500" : "bg-forest-800"}`}
+            className={`block h-full rounded-full ${over ? "bg-negative-500" : "bg-series-1"}`}
             style={{ width: `${Math.min(100, Math.round(used * 100))}%` }}
           />
         </span>

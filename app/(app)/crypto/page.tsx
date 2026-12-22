@@ -57,7 +57,7 @@ export default async function CryptoPage() {
       </header>
 
       {/* --- Total profit/loss hero ------------------------------------------ */}
-      <section className="rounded-[var(--radius-card)] bg-forest-800 p-5 on-forest">
+      <section className="rounded-[var(--radius-card)] bg-hero p-5 on-forest">
         <div className="label" style={{ color: "var(--color-forest-300)" }}>
           Total profit / loss
         </div>
@@ -123,7 +123,7 @@ export default async function CryptoPage() {
       <section>
         <h2 className="label mb-3">Holdings</h2>
         {portfolio.holdings.length === 0 ? (
-          <p className="rounded-[var(--radius-card)] bg-white px-5 py-8 text-center text-[14px] text-ink-500 shadow-[var(--shadow-xs)]">
+          <p className="rounded-[var(--radius-card)] bg-surface px-5 py-8 text-center text-[14px] text-ink-500 shadow-[var(--shadow-xs)]">
             {hasHistory
               ? "No coins held right now. Your past trades still count in the total above."
               : "No coins yet. Add your first trade in Add > Trade > Crypto."}
@@ -146,7 +146,7 @@ export default async function CryptoPage() {
               return (
                 <details
                   key={holding.symbol}
-                  className="overflow-hidden rounded-[var(--radius-card)] bg-white shadow-[var(--shadow-xs)]"
+                  className="overflow-hidden rounded-[var(--radius-card)] bg-surface shadow-[var(--shadow-xs)]"
                 >
                   <summary className="flex items-center gap-3 px-4 py-3">
                     <span className="min-w-0 flex-1">
@@ -241,7 +241,7 @@ export default async function CryptoPage() {
       {soldOut.length > 0 && (
         <section>
           <h2 className="label mb-3">Sold out</h2>
-          <div className="overflow-hidden rounded-[var(--radius-card)] bg-white shadow-[var(--shadow-xs)]">
+          <div className="overflow-hidden rounded-[var(--radius-card)] bg-surface shadow-[var(--shadow-xs)]">
             {soldOut.map((coin, i) => (
               <div
                 key={coin.symbol}
@@ -270,7 +270,7 @@ export default async function CryptoPage() {
       {trades.length > 0 && (
         <section>
           <h2 className="label mb-3">Recent activity</h2>
-          <div className="overflow-hidden rounded-[var(--radius-card)] bg-white shadow-[var(--shadow-xs)]">
+          <div className="overflow-hidden rounded-[var(--radius-card)] bg-surface shadow-[var(--shadow-xs)]">
             {trades.slice(0, 30).map((trade, i) => (
               <div
                 key={trade.id}

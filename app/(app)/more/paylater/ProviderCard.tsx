@@ -39,7 +39,7 @@ export default function ProviderCard({
   const open = rows.find((r) => r.item.id === openId);
 
   return (
-    <section className="rounded-[var(--radius-card)] bg-white p-4 shadow-[var(--shadow-xs)]">
+    <section className="rounded-[var(--radius-card)] bg-surface p-4 shadow-[var(--shadow-xs)]">
       <div className="flex items-baseline justify-between gap-2">
         <h2 className="label min-w-0 truncate">{name}</h2>
         <span className="shrink-0 font-display text-[22px] font-extrabold tracking-[-0.03em] text-ink-900 tabular-nums">
@@ -77,7 +77,7 @@ export default function ProviderCard({
                     {formatRupiah(amount)}
                   </span>
                   {paid && (
-                    <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-forest-800">
+                    <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-heading">
                       <Check size={12} />
                       Paid
                     </span>

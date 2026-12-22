@@ -54,7 +54,7 @@ export default function WalletList({
   return (
     <>
       {active.length === 0 ? (
-        <p className="rounded-[var(--radius-card)] bg-white px-5 py-8 text-center text-[14px] text-ink-500 shadow-[var(--shadow-xs)]">
+        <p className="rounded-[var(--radius-card)] bg-surface px-5 py-8 text-center text-[14px] text-ink-500 shadow-[var(--shadow-xs)]">
           No wallets yet. Add your first one above.
         </p>
       ) : (
@@ -74,7 +74,7 @@ export default function WalletList({
       )}
 
       {archived.length > 0 && (
-        <details className="group overflow-hidden rounded-[var(--radius-card)] bg-white shadow-[var(--shadow-xs)]">
+        <details className="group overflow-hidden rounded-[var(--radius-card)] bg-surface shadow-[var(--shadow-xs)]">
           <summary className="flex items-center gap-3 px-4 py-3">
             <span className="flex-1 text-[15px] font-semibold text-ink-900">
               Archived ({archived.length})
@@ -127,7 +127,7 @@ function WalletRow({
 
   return (
     <div
-      className={`rounded-[var(--radius-card)] bg-white p-3 shadow-[var(--shadow-xs)] ${
+      className={`rounded-[var(--radius-card)] bg-surface p-3 shadow-[var(--shadow-xs)] ${
         wallet.archived ? "bg-cream-100 shadow-none" : ""
       }`}
     >
@@ -149,7 +149,7 @@ function WalletRow({
           <button
             type="submit"
             aria-label="Save name"
-            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-button)] bg-forest-800 text-white"
+            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-button)] bg-hero text-white"
           >
             <Check size={18} />
           </button>

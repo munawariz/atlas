@@ -22,23 +22,23 @@ import type { Category, CategoryKind } from "@/lib/types";
  * pixels tall — so those pale entries are deliberately absent here.
  */
 const PALETTE = [
-  "#003511", // forest-800
+  "var(--color-series-1)", // forest-800
   "#2f6bd8", // info-500
   "#e8a33d", // warning-500
-  "#2f6a44", // forest-500
+  "var(--color-series-6)", // forest-500
   "#c8452f", // negative-500
   "#a8d21f", // lime-700
   "#159a4a", // positive-500
-  "#24509f", // info-600
-  "#8a5b12", // warning-600
-  "#1a5230", // forest-600
+  "var(--color-info-600)", // info-600
+  "var(--color-warning-600)", // warning-600
+  "var(--color-series-10)", // forest-600
 ];
 
 const FLOW_SERIES: { key: keyof MonthFlow; label: string; color: string }[] = [
   { key: "income", label: "Income", color: "var(--color-positive-500)" },
   { key: "expense", label: "Expense", color: "var(--color-negative-500)" },
   { key: "saving", label: "Saving", color: "var(--color-info-500)" },
-  { key: "investment", label: "Invest", color: "var(--color-forest-800)" },
+  { key: "investment", label: "Invest", color: "var(--color-series-1)" },
 ];
 
 const PRESETS = [
@@ -159,7 +159,7 @@ export default function ChartsClient({
 
   if (months.length === 0) {
     return (
-      <p className="rounded-[var(--radius-card)] bg-white px-5 py-10 text-center text-[14px] text-ink-500 shadow-[var(--shadow-xs)]">
+      <p className="rounded-[var(--radius-card)] bg-surface px-5 py-10 text-center text-[14px] text-ink-500 shadow-[var(--shadow-xs)]">
         No data yet. Add a few transactions and the charts will fill in.
       </p>
     );
@@ -378,7 +378,7 @@ export default function ChartsClient({
       </div>
 
       {/* --- Net worth ------------------------------------------------------ */}
-      <section className="rounded-[var(--radius-card)] bg-white p-4 shadow-[var(--shadow-xs)]">
+      <section className="rounded-[var(--radius-card)] bg-surface p-4 shadow-[var(--shadow-xs)]">
         <div className="flex items-baseline justify-between gap-2">
           <h2 className="label">Net worth</h2>
           <span
@@ -421,7 +421,7 @@ export default function ChartsClient({
                     `${i === 0 ? "M" : "L"} ${scaleX(i, nwPoints.length)} ${scaleY(v, nwLo, nwHi)}`
                 )
                 .join(" ")} L ${scaleX(nwPoints.length - 1, nwPoints.length)} ${H} L ${scaleX(0, nwPoints.length)} ${H} Z`}
-              fill="var(--color-forest-800)"
+              fill="var(--color-series-1)"
               opacity="0.1"
             />
             <path
@@ -432,7 +432,7 @@ export default function ChartsClient({
                 )
                 .join(" ")}
               fill="none"
-              stroke="var(--color-forest-800)"
+              stroke="var(--color-series-1)"
               strokeWidth="2"
               strokeLinejoin="round"
               strokeLinecap="round"
@@ -454,7 +454,7 @@ export default function ChartsClient({
                   cx={scaleX(nwHover, nwPoints.length)}
                   cy={scaleY(nwPoints[nwHover] ?? 0, nwLo, nwHi)}
                   r={4}
-                  fill="var(--color-forest-800)"
+                  fill="var(--color-series-1)"
                   stroke="white"
                   strokeWidth="1.5"
                 />
@@ -464,7 +464,7 @@ export default function ChartsClient({
 
           {nwHover != null && (
             <div
-              className="pointer-events-none absolute top-0 -translate-x-1/2 whitespace-nowrap rounded-full bg-forest-800 px-2.5 py-1 text-[11px] font-semibold text-white"
+              className="pointer-events-none absolute top-0 -translate-x-1/2 whitespace-nowrap rounded-full bg-hero px-2.5 py-1 text-[11px] font-semibold text-white"
               style={{
                 left: `${Math.min(88, Math.max(12, (scaleX(nwHover, nwPoints.length) / W) * 100))}%`,
                 boxShadow: "var(--shadow-xs)",
@@ -483,7 +483,7 @@ export default function ChartsClient({
       </section>
 
       {/* --- Cash flow ------------------------------------------------------- */}
-      <section className="rounded-[var(--radius-card)] bg-white p-4 shadow-[var(--shadow-xs)]">
+      <section className="rounded-[var(--radius-card)] bg-surface p-4 shadow-[var(--shadow-xs)]">
         <h2 className="label">
           Cash flow{dailyMode && " · daily"}
         </h2>
@@ -556,7 +556,7 @@ export default function ChartsClient({
 
           {flowHover != null && (
             <div
-              className="pointer-events-none absolute top-0 -translate-x-1/2 whitespace-nowrap rounded-full bg-forest-800 px-2.5 py-1 text-[11px] font-semibold text-white"
+              className="pointer-events-none absolute top-0 -translate-x-1/2 whitespace-nowrap rounded-full bg-hero px-2.5 py-1 text-[11px] font-semibold text-white"
               style={{
                 left: `${Math.min(88, Math.max(12, (scaleX(flowHover, flowLabels.length) / W) * 100))}%`,
                 boxShadow: "var(--shadow-xs)",
@@ -621,7 +621,7 @@ export default function ChartsClient({
       </section>
 
       {/* --- Category breakdown ---------------------------------------------- */}
-      <section className="rounded-[var(--radius-card)] bg-white p-4 shadow-[var(--shadow-xs)]">
+      <section className="rounded-[var(--radius-card)] bg-surface p-4 shadow-[var(--shadow-xs)]">
         <h2 className="label mb-3">Category breakdown</h2>
 
         <PillSwitcher<CategoryKind>
@@ -732,7 +732,7 @@ export default function ChartsClient({
       </section>
 
       {/* --- Category over time ---------------------------------------------- */}
-      <section className="rounded-[var(--radius-card)] bg-white p-4 shadow-[var(--shadow-xs)]">
+      <section className="rounded-[var(--radius-card)] bg-surface p-4 shadow-[var(--shadow-xs)]">
         <h2 className="label mb-3">Category over time</h2>
 
         <select
@@ -780,8 +780,8 @@ export default function ChartsClient({
                     rx={Math.min(4, barWidth / 2)}
                     fill={
                       i % 2 === 0
-                        ? "var(--color-forest-800)"
-                        : "var(--color-forest-500)"
+                        ? "var(--color-series-1)"
+                        : "var(--color-series-6)"
                     }
                   />
                 );

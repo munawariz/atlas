@@ -204,7 +204,7 @@ function StockTradeFields({
             type="checkbox"
             checked={opening}
             onChange={(e) => setOpening(e.target.checked)}
-            className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-forest-800)]"
+            className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-series-1)]"
           />
           <span className="text-[13px] text-ink-700">
             <strong>Opening position.</strong> A holding you already had. It sets the cost

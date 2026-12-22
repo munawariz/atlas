@@ -61,7 +61,7 @@ export default async function BondsPage() {
       </header>
 
       {hasBonds ? (
-        <section className="rounded-[var(--radius-card)] bg-forest-800 p-5 on-forest">
+        <section className="rounded-[var(--radius-card)] bg-hero p-5 on-forest">
           <div className="label" style={{ color: "var(--color-forest-300)" }}>
             Total invested
           </div>
@@ -117,7 +117,7 @@ export default async function BondsPage() {
           </div>
         </section>
       ) : (
-        <section className="rounded-[var(--radius-card)] bg-white p-5 shadow-[var(--shadow-xs)]">
+        <section className="rounded-[var(--radius-card)] bg-surface p-5 shadow-[var(--shadow-xs)]">
           <h2 className="font-display text-[17px] font-bold text-ink-900">No bonds yet</h2>
           <p className="mt-1 text-[14px] text-ink-500">
             Bonds are the long-term part of your plan: you record what you buy and the coupons
@@ -130,7 +130,7 @@ export default async function BondsPage() {
       )}
 
       {/* --- Retirement goal (optional) ------------------------------------ */}
-      <section className="rounded-[var(--radius-card)] bg-white p-4 shadow-[var(--shadow-xs)]">
+      <section className="rounded-[var(--radius-card)] bg-surface p-4 shadow-[var(--shadow-xs)]">
         <h2 className="label mb-2">Retirement goal</h2>
         {goal && progress ? (
           <div className="space-y-2">
@@ -153,7 +153,7 @@ export default async function BondsPage() {
               aria-label="Retirement goal progress"
             >
               <div
-                className="h-full rounded-full bg-forest-800"
+                className="h-full rounded-full bg-series-1"
                 style={{ width: `${Math.max(2, Math.round(progress.fraction * 100))}%` }}
               />
             </div>
@@ -193,7 +193,7 @@ export default async function BondsPage() {
               return (
                 <article
                   key={holding.name}
-                  className="rounded-[var(--radius-card)] bg-white p-4 shadow-[var(--shadow-xs)]"
+                  className="rounded-[var(--radius-card)] bg-surface p-4 shadow-[var(--shadow-xs)]"
                 >
                   <div className="flex items-baseline justify-between gap-3">
                     <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-ink-900">
@@ -241,7 +241,7 @@ export default async function BondsPage() {
       {trades.length > 0 && (
         <section>
           <h2 className="label mb-3">Recent activity</h2>
-          <div className="overflow-hidden rounded-[var(--radius-card)] bg-white shadow-[var(--shadow-xs)]">
+          <div className="overflow-hidden rounded-[var(--radius-card)] bg-surface shadow-[var(--shadow-xs)]">
             {trades.slice(0, 25).map((trade, i) => (
               <div
                 key={trade.id}

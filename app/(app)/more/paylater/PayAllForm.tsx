@@ -71,7 +71,7 @@ export default function PayAllForm({
                   value={id}
                   checked={on}
                   onChange={() => toggle(id)}
-                  className="h-5 w-5 shrink-0 accent-forest-800"
+                  className="h-5 w-5 shrink-0 accent-[var(--color-series-1)]"
                 />
                 <span className={`min-w-0 ${on ? "" : "opacity-50"}`}>
                   <span className="block truncate text-[15px] font-semibold text-ink-900">

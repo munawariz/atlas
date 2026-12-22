@@ -37,8 +37,8 @@ export default function StatsTabs({
           options={tabs.map((tab, i) => ({
             key: i,
             label: tab.label,
-            pillClassName: "bg-white shadow-[var(--shadow-xs)]",
-            activeTextClassName: "text-forest-800",
+            pillClassName: "bg-surface shadow-[var(--shadow-xs)]",
+            activeTextClassName: "text-heading",
           }))}
           value={active}
           onChange={setActive}

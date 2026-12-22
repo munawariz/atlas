@@ -69,7 +69,7 @@ export default async function ForexPage() {
         <Link
           href="/more"
           aria-label="Back to more"
-          className="-ml-2 inline-flex h-9 w-9 items-center justify-center rounded-full text-forest-800 no-underline"
+          className="-ml-2 inline-flex h-9 w-9 items-center justify-center rounded-full text-heading no-underline"
         >
           <ChevronLeft size={20} />
         </Link>
@@ -83,7 +83,7 @@ export default async function ForexPage() {
       <ForexAddCurrency />
 
       {cards.length === 0 ? (
-        <p className="rounded-[var(--radius-card)] bg-white px-5 py-8 text-center text-[14px] text-ink-500 shadow-[var(--shadow-xs)]">
+        <p className="rounded-[var(--radius-card)] bg-surface px-5 py-8 text-center text-[14px] text-ink-500 shadow-[var(--shadow-xs)]">
           No currencies yet.
         </p>
       ) : (
@@ -94,7 +94,7 @@ export default async function ForexPage() {
               return (
                 <section
                   key={card.account.id}
-                  className="rounded-[var(--radius-card)] bg-white p-5 shadow-[var(--shadow-xs)]"
+                  className="rounded-[var(--radius-card)] bg-surface p-5 shadow-[var(--shadow-xs)]"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="label">{card.account.name}</div>
@@ -107,7 +107,7 @@ export default async function ForexPage() {
                       >
                         ⋯
                       </summary>
-                      <div className="absolute right-0 z-10 mt-1 w-[260px] space-y-3 rounded-[var(--radius-card)] bg-white p-3 shadow-[var(--shadow-md,0_8px_24px_rgb(0_0_0/0.12))]">
+                      <div className="absolute right-0 z-10 mt-1 w-[260px] space-y-3 rounded-[var(--radius-card)] bg-surface p-3 shadow-[var(--shadow-md,0_8px_24px_rgb(0_0_0/0.12))]">
                         <form action={setForexBalance} className="space-y-1.5">
                           <input type="hidden" name="account_id" value={card.account.id} />
                           <div className="text-[13px] font-semibold text-ink-900">Set balance</div>
@@ -200,7 +200,7 @@ export default async function ForexPage() {
               <div className="mb-1.5 text-[13px] font-semibold text-ink-500">
                 {formatMonth(month)}
               </div>
-              <div className="overflow-hidden rounded-[var(--radius-card)] bg-white shadow-[var(--shadow-xs)]">
+              <div className="overflow-hidden rounded-[var(--radius-card)] bg-surface shadow-[var(--shadow-xs)]">
                 {txns.map((txn, i) => (
                   <div
                     key={txn.id}

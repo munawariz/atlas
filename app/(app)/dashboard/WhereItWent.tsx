@@ -64,7 +64,7 @@ export default function WhereItWent({
   return (
     <section
       className={
-        all ? "" : "rounded-[var(--radius-card)] bg-white p-4 shadow-[var(--shadow-xs)]"
+        all ? "" : "rounded-[var(--radius-card)] bg-surface p-4 shadow-[var(--shadow-xs)]"
       }
     >
       <div className="flex items-center justify-between gap-2">
@@ -73,7 +73,7 @@ export default function WhereItWent({
           type="button"
           onClick={() => setAll((v) => !v)}
           aria-expanded={all}
-          className="min-h-8 px-1 text-[13px] font-semibold text-forest-800"
+          className="min-h-8 px-1 text-[13px] font-semibold text-heading"
         >
           {all ? "Less" : "All"}
         </button>

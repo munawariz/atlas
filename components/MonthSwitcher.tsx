@@ -43,7 +43,7 @@ export default function MonthSwitcher({
 
   return (
     <div
-      className={`flex items-center justify-between rounded-[var(--radius-card)] bg-white px-2 py-2 shadow-[var(--shadow-xs)] transition-opacity ${
+      className={`flex items-center justify-between rounded-[var(--radius-card)] bg-surface px-2 py-2 shadow-[var(--shadow-xs)] transition-opacity ${
         pending ? "opacity-50" : ""
       }`}
     >
@@ -51,7 +51,7 @@ export default function MonthSwitcher({
         type="button"
         onClick={() => go(-1)}
         aria-label="Previous month"
-        className="inline-flex h-10 w-10 items-center justify-center rounded-full text-forest-800 transition-colors hover:bg-forest-50"
+        className="inline-flex h-10 w-10 items-center justify-center rounded-full text-heading transition-colors hover:bg-forest-50"
       >
         <ChevronLeft size={20} />
       </button>
@@ -67,7 +67,7 @@ export default function MonthSwitcher({
         type="button"
         onClick={() => go(1)}
         aria-label="Next month"
-        className="inline-flex h-10 w-10 items-center justify-center rounded-full text-forest-800 transition-colors hover:bg-forest-50"
+        className="inline-flex h-10 w-10 items-center justify-center rounded-full text-heading transition-colors hover:bg-forest-50"
       >
         <ChevronRight size={20} />
       </button>

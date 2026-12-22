@@ -16,7 +16,7 @@ const TYPE_STYLE: Record<TxnType, { prefix: string; className: string }> = {
   expense: { prefix: "−", className: "text-negative-600" },
   income: { prefix: "+", className: "text-positive-600" },
   saving: { prefix: "→", className: "text-info-600" },
-  investment: { prefix: "→", className: "text-forest-800" },
+  investment: { prefix: "→", className: "text-heading" },
   withdrawal: { prefix: "←", className: "text-info-600" },
   transfer: { prefix: "", className: "text-ink-800" },
 };
@@ -272,7 +272,7 @@ export default function HistoryClient({
               <button
                 type="button"
                 onClick={() => setFilters(EMPTY_FILTERS)}
-                className="text-[13px] font-semibold text-forest-800"
+                className="text-[13px] font-semibold text-heading"
               >
                 Clear filters
               </button>
@@ -280,7 +280,7 @@ export default function HistoryClient({
             <button
               type="button"
               onClick={() => (selectMode ? exitSelect() : setSelectMode(true))}
-              className="text-[13px] font-semibold text-forest-800"
+              className="text-[13px] font-semibold text-heading"
             >
               {selectMode ? "Done" : "Select"}
             </button>
@@ -301,7 +301,7 @@ export default function HistoryClient({
 
       {/* --- Rows ------------------------------------------------------------ */}
       {groups.length === 0 ? (
-        <p className="rounded-[var(--radius-card)] bg-white px-5 py-8 text-center text-[14px] text-ink-500 shadow-[var(--shadow-xs)]">
+        <p className="rounded-[var(--radius-card)] bg-surface px-5 py-8 text-center text-[14px] text-ink-500 shadow-[var(--shadow-xs)]">
           {transactions.length === 0
             ? "Nothing recorded this month yet."
             : "No entries match those filters."}
@@ -311,7 +311,7 @@ export default function HistoryClient({
           {groups.map(([day, rows]) => (
             <section key={day}>
               <h2 className="label mb-3">{formatDateShort(day)}</h2>
-              <div className="overflow-hidden rounded-[var(--radius-card)] bg-white shadow-[var(--shadow-xs)]">
+              <div className="overflow-hidden rounded-[var(--radius-card)] bg-surface shadow-[var(--shadow-xs)]">
                 {rows.map((txn, i) => {
                   const adjustment = isAdjustment(txn);
                   // An adjustment shows its direction like income/expense do: it moved a
@@ -367,7 +367,7 @@ export default function HistoryClient({
                           aria-hidden="true"
                           className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border ${
                             isSelected
-                              ? "border-forest-800 bg-forest-800 text-white"
+                              ? "border-hero bg-hero text-white"
                               : "border-[var(--border-default)]"
                           }`}
                         >
@@ -465,14 +465,14 @@ function BulkPanel({
       <input type="hidden" name="type" value={type} />
 
       <div className="flex items-center justify-between">
-        <span className="text-[14px] font-semibold text-forest-800">
+        <span className="text-[14px] font-semibold text-heading">
           Editing {ids.length} {ids.length === 1 ? "entry" : "entries"}
         </span>
         <button
           type="button"
           onClick={onDone}
           aria-label="Cancel bulk edit"
-          className="inline-flex h-8 w-8 items-center justify-center rounded-full text-forest-800"
+          className="inline-flex h-8 w-8 items-center justify-center rounded-full text-heading"
         >
           <X size={16} />
         </button>

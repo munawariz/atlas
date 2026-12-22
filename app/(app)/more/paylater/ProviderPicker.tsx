@@ -70,7 +70,7 @@ export default function ProviderPicker({
         <button
           type="button"
           onClick={() => setName("")}
-          className="inline-flex h-11 items-center text-[13px] font-semibold text-forest-800"
+          className="inline-flex h-11 items-center text-[13px] font-semibold text-heading"
         >
           + New provider
         </button>

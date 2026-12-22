@@ -82,7 +82,7 @@ export default function PillSwitcher<K extends string | number = string>({
 
   const active = value !== null ? options.find((o) => o.key === value) ?? null : null;
   const activeKey = active ? active.key : null;
-  const activePill = active?.pillClassName ?? "bg-forest-800";
+  const activePill = active?.pillClassName ?? "bg-hero";
 
   useLayoutEffect(() => {
     if (activeKey === null) {
@@ -134,8 +134,8 @@ export default function PillSwitcher<K extends string | number = string>({
     grow ? "flex-1" : "shrink-0"
   } ${bordered ? "border" : ""}`;
   const idle = bordered
-    ? "border-[var(--border-default)] font-medium text-ink-700 hover:border-forest-800 hover:text-forest-800"
-    : "font-medium text-ink-500 hover:text-forest-800";
+    ? "border-[var(--border-default)] font-medium text-ink-700 hover:border-heading hover:text-heading"
+    : "font-medium text-ink-500 hover:text-heading";
 
   const row = (
     <div

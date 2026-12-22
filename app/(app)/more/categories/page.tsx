@@ -36,7 +36,7 @@ export default async function CategoriesPage() {
         <Link
           href="/more"
           aria-label="Back to more"
-          className="-ml-2 inline-flex h-9 w-9 items-center justify-center rounded-full text-forest-800 no-underline"
+          className="-ml-2 inline-flex h-9 w-9 items-center justify-center rounded-full text-heading no-underline"
         >
           <ChevronLeft size={20} />
         </Link>
@@ -49,7 +49,7 @@ export default async function CategoriesPage() {
 
       {/* Groups: what adding a transaction leads with. A group can mix kinds. */}
       <details className="group">
-        <summary className="flex min-h-12 items-center gap-3 rounded-[var(--radius-card)] bg-white px-4 shadow-[var(--shadow-xs)]">
+        <summary className="flex min-h-12 items-center gap-3 rounded-[var(--radius-card)] bg-surface px-4 shadow-[var(--shadow-xs)]">
           <span className="flex-1 text-[15px] font-semibold text-ink-900">
             Groups ({groups.length})
           </span>

@@ -69,10 +69,10 @@ export default function AppLayout({
         filter silently stops sticking in Chromium (ATLAS.md §14.1) — and the design system
         forbids frosted glass anywhere regardless.
       */}
-      <header className="sticky top-0 z-30 border-b border-[var(--border-subtle)] bg-white safe-top">
+      <header className="sticky top-0 z-30 border-b border-[var(--border-subtle)] bg-surface safe-top">
         <div className="flex items-center justify-between px-4 py-3">
           <Link href="/dashboard" className="flex items-center gap-2.5 no-underline">
-            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-forest-800">
+            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-hero">
               <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
                 {/* The four-point sparkle — the system's only decorative mark. */}
                 <path
@@ -93,10 +93,10 @@ export default function AppLayout({
             all thirteen masked pages get it, not just the five that used to render it inline.
           */}
           <div className="flex items-center gap-2">
-            <PrivacyToggle className="text-forest-800" />
+            <PrivacyToggle className="text-heading" />
             <Link
               href="/more"
-              className="inline-flex h-10 items-center rounded-full border border-[var(--border-default)] px-4 text-[13px] font-semibold text-forest-800 no-underline transition-colors hover:bg-forest-50"
+              className="inline-flex h-10 items-center rounded-full border border-[var(--border-default)] px-4 text-[13px] font-semibold text-heading no-underline transition-colors hover:bg-forest-50"
             >
               Account
             </Link>

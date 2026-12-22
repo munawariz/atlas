@@ -113,7 +113,7 @@ export default async function StockTargetsPage({
         <Link
           href="/stocks"
           aria-label="Back to stocks"
-          className="-ml-2 inline-flex h-9 w-9 items-center justify-center rounded-full text-forest-800 no-underline"
+          className="-ml-2 inline-flex h-9 w-9 items-center justify-center rounded-full text-heading no-underline"
         >
           <ChevronLeft size={20} />
         </Link>
@@ -124,7 +124,7 @@ export default async function StockTargetsPage({
 
       <MonthSwitcher monthKey={monthKey} />
 
-      <section className="rounded-[var(--radius-card)] bg-forest-800 p-5 on-forest">
+      <section className="rounded-[var(--radius-card)] bg-hero p-5 on-forest">
         <div className="label" style={{ color: "var(--color-forest-300)" }}>
           Estimated monthly buying
         </div>
@@ -139,7 +139,7 @@ export default async function StockTargetsPage({
         )}
       </section>
 
-      <details className="overflow-hidden rounded-[var(--radius-card)] bg-white shadow-[var(--shadow-xs)]">
+      <details className="overflow-hidden rounded-[var(--radius-card)] bg-surface shadow-[var(--shadow-xs)]">
         <summary className="px-4 py-3.5 text-[15px] font-semibold text-ink-900">
           Add a target
         </summary>
@@ -184,7 +184,7 @@ export default async function StockTargetsPage({
       </details>
 
       {rows.length === 0 ? (
-        <p className="rounded-[var(--radius-card)] bg-white px-5 py-8 text-center text-[14px] text-ink-500 shadow-[var(--shadow-xs)]">
+        <p className="rounded-[var(--radius-card)] bg-surface px-5 py-8 text-center text-[14px] text-ink-500 shadow-[var(--shadow-xs)]">
           No buy targets yet. Add one to plan your monthly investing.
         </p>
       ) : (

@@ -127,7 +127,7 @@ export default async function CreditCardsPage() {
         <Link
           href="/more"
           aria-label="Back to more"
-          className="-ml-2 inline-flex h-9 w-9 items-center justify-center rounded-full text-forest-800 no-underline"
+          className="-ml-2 inline-flex h-9 w-9 items-center justify-center rounded-full text-heading no-underline"
         >
           <ChevronLeft size={20} />
         </Link>
@@ -137,7 +137,7 @@ export default async function CreditCardsPage() {
       </header>
 
       {books.length === 0 ? (
-        <section className="space-y-3 rounded-[var(--radius-card)] bg-white p-5 shadow-[var(--shadow-xs)]">
+        <section className="space-y-3 rounded-[var(--radius-card)] bg-surface p-5 shadow-[var(--shadow-xs)]">
           <p className="text-[14px] text-ink-700">
             A card is a wallet you owe on. Log a purchase from it like any other expense —
             it counts as spending <strong>the day you swipe</strong>, and the card&apos;s
@@ -232,7 +232,7 @@ function CardSection({
   return (
     <section className="space-y-3">
       {/* --- What is owed ------------------------------------------------------ */}
-      <div className="rounded-[var(--radius-card)] bg-forest-800 p-5 on-forest">
+      <div className="rounded-[var(--radius-card)] bg-hero p-5 on-forest">
         <div className="label" style={{ color: "var(--color-forest-300)" }}>
           {wallet.name} · owed now
         </div>
@@ -268,7 +268,7 @@ function CardSection({
       )}
 
       {/* --- Due date and what is left ---------------------------------------- */}
-      <div className="space-y-3 rounded-[var(--radius-card)] bg-white p-4 shadow-[var(--shadow-xs)]">
+      <div className="space-y-3 rounded-[var(--radius-card)] bg-surface p-4 shadow-[var(--shadow-xs)]">
         {bill ? (
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0 text-[13px] text-ink-700">
@@ -322,7 +322,7 @@ function CardSection({
       </div>
 
       {/* --- Details (closed) -------------------------------------------------- */}
-      <details className="overflow-hidden rounded-[var(--radius-card)] bg-white shadow-[var(--shadow-xs)]">
+      <details className="overflow-hidden rounded-[var(--radius-card)] bg-surface shadow-[var(--shadow-xs)]">
         <summary className="flex items-center gap-3 px-4 py-3">
           <span className="flex-1 text-[15px] font-semibold text-ink-900">Details</span>
           <span className="chevron shrink-0 text-ink-300">
@@ -387,7 +387,7 @@ function CardSection({
               <p className="text-[13px] text-ink-500 tabular-nums">
                 The bank adds {formatRupiah(installments.total)} of installments to this bill,
                 in full and on top of the minimum. You pay those on{" "}
-                <Link href="/more/paylater" className="font-semibold text-forest-800">
+                <Link href="/more/paylater" className="font-semibold text-heading">
                   My Installment
                 </Link>{" "}
                 — {installments.paid} of {installments.count} marked paid.
@@ -421,7 +421,7 @@ function CardSection({
 
       {/* --- Past bills -------------------------------------------------------- */}
       {book.history.length > 0 && (
-        <details className="overflow-hidden rounded-[var(--radius-card)] bg-white shadow-[var(--shadow-xs)]">
+        <details className="overflow-hidden rounded-[var(--radius-card)] bg-surface shadow-[var(--shadow-xs)]">
           <summary className="flex items-center gap-3 px-4 py-3">
             <span className="flex-1 text-[15px] font-semibold text-ink-900">Past bills</span>
             <span className="chevron shrink-0 text-ink-300">
@@ -459,7 +459,7 @@ function CardSection({
 
       {/* --- Activity ---------------------------------------------------------- */}
       {book.recent.length > 0 && (
-        <details className="overflow-hidden rounded-[var(--radius-card)] bg-white shadow-[var(--shadow-xs)]">
+        <details className="overflow-hidden rounded-[var(--radius-card)] bg-surface shadow-[var(--shadow-xs)]">
           <summary className="flex items-center gap-3 px-4 py-3">
             <span className="flex-1 text-[15px] font-semibold text-ink-900">Recent activity</span>
             <span className="chevron shrink-0 text-ink-300">
@@ -504,7 +504,7 @@ function CardSection({
       )}
 
       {/* --- Terms ------------------------------------------------------------- */}
-      <details className="overflow-hidden rounded-[var(--radius-card)] bg-white shadow-[var(--shadow-xs)]">
+      <details className="overflow-hidden rounded-[var(--radius-card)] bg-surface shadow-[var(--shadow-xs)]">
         <summary className="flex items-center gap-3 px-4 py-3">
           <span className="min-w-0 flex-1">
             <span className="block text-[15px] font-semibold text-ink-900">Card terms</span>
@@ -522,7 +522,7 @@ function CardSection({
           <EditCardForm card={card} providers={providers} />
           <p className="text-[13px] text-ink-500">
             Rename or archive the card on{" "}
-            <Link href="/more/wallets" className="font-semibold text-forest-800">
+            <Link href="/more/wallets" className="font-semibold text-heading">
               Wallets
             </Link>
             .
@@ -623,7 +623,7 @@ function BillAdvice({
 
 function HowItWorks() {
   return (
-    <details className="overflow-hidden rounded-[var(--radius-card)] bg-white shadow-[var(--shadow-xs)]">
+    <details className="overflow-hidden rounded-[var(--radius-card)] bg-surface shadow-[var(--shadow-xs)]">
       <summary className="flex items-center gap-3 px-4 py-3">
         <span className="flex-1 text-[15px] font-semibold text-ink-900">
           How are fees calculated?

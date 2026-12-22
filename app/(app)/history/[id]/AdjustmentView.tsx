@@ -21,7 +21,7 @@ export default function AdjustmentView({
 
   return (
     <div className="space-y-5 privacy-scope">
-      <div className="space-y-3 rounded-[var(--radius-card)] bg-white p-4 shadow-[var(--shadow-xs)]">
+      <div className="space-y-3 rounded-[var(--radius-card)] bg-surface p-4 shadow-[var(--shadow-xs)]">
         <Row label="Wallet" value={wallet?.name ?? "Deleted wallet"} />
         <Row label="Date" value={formatDateShort(transaction.occurred_on)} />
         <div className="flex items-baseline justify-between gap-3">

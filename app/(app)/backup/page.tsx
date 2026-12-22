@@ -21,7 +21,7 @@ export default async function BackupPage() {
         </p>
       </header>
 
-      <div className="overflow-hidden rounded-[var(--radius-card)] bg-white shadow-[var(--shadow-xs)]">
+      <div className="overflow-hidden rounded-[var(--radius-card)] bg-surface shadow-[var(--shadow-xs)]">
         {years.map((year, i) => (
           <a
             key={year}
@@ -30,7 +30,7 @@ export default async function BackupPage() {
               i > 0 ? "border-t border-[var(--border-subtle)]" : ""
             }`}
           >
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-cream-100 text-forest-800">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-cream-100 text-heading">
               <Download size={20} />
             </span>
             <span className="min-w-0 flex-1">

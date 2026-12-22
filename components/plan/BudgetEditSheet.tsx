@@ -112,7 +112,7 @@ export default function BudgetEditSheet({
         <label htmlFor="plan-amount" className="label mb-1 block">
           {AMOUNT_LABEL[period]}
         </label>
-        <div className="flex items-baseline gap-2 border-b-2 border-forest-800 pb-1">
+        <div className="flex items-baseline gap-2 border-b-2 border-heading pb-1">
           <span className="font-display text-[20px] font-bold text-ink-500">Rp</span>
           <input
             id="plan-amount"

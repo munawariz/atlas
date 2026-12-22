@@ -50,7 +50,7 @@ export default async function BudgetsPage({
           <Link
             href="/more"
             aria-label="Back to more"
-            className="-ml-2 inline-flex h-9 w-9 items-center justify-center rounded-full text-forest-800 no-underline"
+            className="-ml-2 inline-flex h-9 w-9 items-center justify-center rounded-full text-heading no-underline"
           >
             <ChevronLeft size={20} />
           </Link>
@@ -60,7 +60,7 @@ export default async function BudgetsPage({
         </div>
         <Link
           href={`/more/cashflow?m=${monthKey}`}
-          className="shrink-0 text-[13px] font-semibold text-forest-800 no-underline"
+          className="shrink-0 text-[13px] font-semibold text-heading no-underline"
         >
           Expected cashflow →
         </Link>
@@ -85,9 +85,9 @@ export default async function BudgetsPage({
         <MathStrip />
 
         <details className="overflow-hidden rounded-[var(--radius-card)] bg-sage-100">
-          <summary className="flex items-center gap-2 px-4 py-3 text-[14px] font-semibold text-forest-800">
+          <summary className="flex items-center gap-2 px-4 py-3 text-[14px] font-semibold text-heading">
             <span className="flex-1">How budgets work</span>
-            <span className="chevron text-forest-800">
+            <span className="chevron text-heading">
               <ChevronDown size={18} />
             </span>
           </summary>
@@ -142,13 +142,13 @@ export default async function BudgetsPage({
           ))}
 
           {rows.length === 0 && (
-            <div className="rounded-[var(--radius-card)] bg-white px-5 py-8 text-center text-[14px] text-ink-500 shadow-[var(--shadow-xs)]">
+            <div className="rounded-[var(--radius-card)] bg-surface px-5 py-8 text-center text-[14px] text-ink-500 shadow-[var(--shadow-xs)]">
               {onlyBudgeted && kindRows.length > 0 ? (
                 <>
                   <p>No {tab.label.toLowerCase()} category has a budget yet.</p>
                   <Link
                     href={`/more/budgets?m=${monthKey}&k=${activeKind}`}
-                    className="mt-1 inline-block text-[13px] font-semibold text-forest-800 no-underline"
+                    className="mt-1 inline-block text-[13px] font-semibold text-heading no-underline"
                   >
                     Show all {kindRows.length} →
                   </Link>
@@ -158,7 +158,7 @@ export default async function BudgetsPage({
                   <p>No {tab.label.toLowerCase()} categories yet.</p>
                   <Link
                     href="/more/categories"
-                    className="mt-1 inline-block text-[13px] font-semibold text-forest-800 no-underline"
+                    className="mt-1 inline-block text-[13px] font-semibold text-heading no-underline"
                   >
                     Add one in Categories →
                   </Link>

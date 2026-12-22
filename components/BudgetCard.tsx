@@ -37,11 +37,11 @@ export default function BudgetCard({
 }) {
   if (card.rows.length === 0) {
     return (
-      <div className="rounded-[var(--radius-card)] bg-white p-4 shadow-[var(--shadow-xs)]">
+      <div className="rounded-[var(--radius-card)] bg-surface p-4 shadow-[var(--shadow-xs)]">
         <div className="label">{card.label}</div>
         <p className="mt-1 text-[13px] text-ink-500">
           Nothing set.{" "}
-          <Link href="/more/budgets" className="font-semibold text-forest-800">
+          <Link href="/more/budgets" className="font-semibold text-heading">
             Add one
           </Link>
           .
@@ -59,7 +59,7 @@ export default function BudgetCard({
     const shown = card.rows.filter((r) => r.pct >= 80);
     const hidden = card.rows.filter((r) => r.pct < 80);
     return (
-      <section className="rounded-[var(--radius-card)] bg-white p-4 shadow-[var(--shadow-xs)]">
+      <section className="rounded-[var(--radius-card)] bg-surface p-4 shadow-[var(--shadow-xs)]">
         <div className="flex items-center justify-between gap-2">
           <h2 className="label">{card.label}</h2>
           <span className="flex gap-1.5">
@@ -87,7 +87,7 @@ export default function BudgetCard({
 
         {hidden.length > 0 && (
           <details className="mt-1 border-t border-[var(--border-subtle)]">
-            <summary className="flex min-h-11 items-center justify-between text-[13px] font-semibold text-forest-800">
+            <summary className="flex min-h-11 items-center justify-between text-[13px] font-semibold text-heading">
               Show {hidden.length} on track
               <span className="chevron text-ink-300">
                 <ChevronRight size={16} />
@@ -106,7 +106,7 @@ export default function BudgetCard({
 
   const totalPct = card.budgetTotal > 0 ? (card.actualTotal / card.budgetTotal) * 100 : 0;
   return (
-    <div className="rounded-[var(--radius-card)] bg-white p-4 shadow-[var(--shadow-xs)]">
+    <div className="rounded-[var(--radius-card)] bg-surface p-4 shadow-[var(--shadow-xs)]">
       <div className="flex items-baseline justify-between gap-2">
         <span className="label">{card.label}</span>
         <span className="text-[12px] font-semibold text-ink-500">
@@ -123,7 +123,7 @@ export default function BudgetCard({
       </div>
       <div className="mt-2 h-2 overflow-hidden rounded-full bg-cream-200">
         <div
-          className="h-full rounded-full bg-forest-800"
+          className="h-full rounded-full bg-series-1"
           style={{ width: `${Math.min(100, totalPct)}%` }}
         />
       </div>
@@ -161,7 +161,7 @@ export function BudgetLine({
             className="block h-full rounded-full"
             style={{
               width: `${Math.min(100, row.pct)}%`,
-              background: isLimit ? usageColor(row.pct) : "var(--color-forest-800)",
+              background: isLimit ? usageColor(row.pct) : "var(--color-series-1)",
             }}
           />
         </span>

@@ -105,7 +105,7 @@ export default async function StocksPage() {
       </header>
 
       {/* --- Portfolio hero: what you put in, not what the market says today ----- */}
-      <section className="rounded-[var(--radius-card)] bg-forest-800 p-5 on-forest">
+      <section className="rounded-[var(--radius-card)] bg-hero p-5 on-forest">
         <div className="label" style={{ color: "var(--color-forest-300)" }}>
           Total invested
         </div>
@@ -189,14 +189,14 @@ export default async function StocksPage() {
                     : `${targets.length} ticker${targets.length === 1 ? "" : "s"} · ${targetLots} lot${targetLots === 1 ? "" : "s"} a month`}
                 </span>
               </span>
-              <ChevronRight size={18} className="shrink-0 text-forest-800" />
+              <ChevronRight size={18} className="shrink-0 text-heading" />
             </Link>
 
             {/* --- Holdings ------------------------------------------------ */}
             <section>
               <h2 className="label mb-3">Holdings</h2>
               {portfolio.holdings.length === 0 ? (
-                <p className="rounded-[var(--radius-card)] bg-white px-5 py-8 text-center text-[14px] text-ink-500 shadow-[var(--shadow-xs)]">
+                <p className="rounded-[var(--radius-card)] bg-surface px-5 py-8 text-center text-[14px] text-ink-500 shadow-[var(--shadow-xs)]">
                   No open positions.
                 </p>
               ) : (
@@ -231,7 +231,7 @@ export default async function StocksPage() {
                     return (
                       <details
                         key={holding.ticker}
-                        className="overflow-hidden rounded-[var(--radius-card)] bg-white shadow-[var(--shadow-xs)]"
+                        className="overflow-hidden rounded-[var(--radius-card)] bg-surface shadow-[var(--shadow-xs)]"
                       >
                         <summary className="flex items-center gap-3 px-4 py-3">
                           <span className="min-w-0 flex-1">
@@ -339,7 +339,7 @@ export default async function StocksPage() {
 
               <div className="space-y-2">
                 {dividendByTicker.size > 0 && (
-                  <div className="overflow-hidden rounded-[var(--radius-card)] bg-white shadow-[var(--shadow-xs)]">
+                  <div className="overflow-hidden rounded-[var(--radius-card)] bg-surface shadow-[var(--shadow-xs)]">
                     {[...dividendByTicker.entries()]
                       .sort((a, b) => b[1] - a[1])
                       .map(([ticker, total], i) => (
@@ -366,7 +366,7 @@ export default async function StocksPage() {
             {feed.length > 0 && (
               <section>
                 <h2 className="label mb-3">Recent activity ({feed.length})</h2>
-                <div className="overflow-hidden rounded-[var(--radius-card)] bg-white shadow-[var(--shadow-xs)]">
+                <div className="overflow-hidden rounded-[var(--radius-card)] bg-surface shadow-[var(--shadow-xs)]">
                   {feed.map((entry, i) => (
                     <div
                       key={entry.id}

@@ -47,7 +47,7 @@ export default async function EditTransactionPage({
         <Link
           href={`/history?m=${monthKey}`}
           aria-label="Back to history"
-          className="-ml-2 inline-flex h-9 w-9 items-center justify-center rounded-full text-forest-800 no-underline"
+          className="-ml-2 inline-flex h-9 w-9 items-center justify-center rounded-full text-heading no-underline"
         >
           <ChevronLeft size={20} />
         </Link>
