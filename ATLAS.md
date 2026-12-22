@@ -1255,7 +1255,8 @@ app/
     more/cashflow/page.tsx
     more/categories/      page.tsx · CategoryTabs · CategorySheet · CategoryControls · AddForms · GroupList
     more/wallets/         page.tsx · WalletList · AddWalletForm · MatchBalanceForm
-    more/providers/       page.tsx · ProviderList.tsx
+    more/providers/       page.tsx   ← redirect to /more/paylater
+    more/paylater/providers/  page.tsx · ProviderManager (list, add, rename, archive, Reorder)
     more/paylater/        page.tsx · PaylaterToggle · PaylaterEdit · PaylaterMonths · PaylaterPayGroup
     more/loans/           page.tsx · PersonCard · LoanDetail · GotPaidForm · AddLoanSheet
     more/forex/           page.tsx · ForexForms (ForexAddCurrency) · actions (convertForex, spendForex)
@@ -1314,6 +1315,9 @@ all three panels are server-rendered and passed as props):
    category (top 8 + "Other") over a legend. Tapping a slice or row isolates it — its slice stays
    lit, others dim to 20%, the donut center swaps to that category's name/amount/% and its
    transactions expand inline.
+
+Providers are managed from a "Providers" link at the bottom of Installments; both "+ Add installment"
+and the paylater loan form can create one inline ("+ New provider", `createProvider`).
 
 **Installments tab** — this month's active installments grouped by provider (provider `sort_order`;
 no-provider items fall into a trailing "Other"), with per-group total / paid / owed.
@@ -1476,7 +1480,7 @@ Finally a month-grouped history log: Buy / Sell / **Spent** (spend rows show cat
 A settings list: Expected cashflow, then two collapsible groups —
 **Accounts** (Wallets · Credit cards) and **Investment** (Stocks · Bonds ·
 Crypto · ETF · Forex), each summary listing what it holds — then Budgets · My Installment ·
-Lending · Categories · Installment providers · Charts · Settings, then a Backup snapshot card and a Log
+Lending · Categories · Charts · Settings, then a Backup snapshot card and a Log
 out form.
 
 ### `/more/budgets`
@@ -1495,7 +1499,7 @@ expected loan collection, active installments (by provider category, plus an "In
 provider" line), and stock buy targets priced by their speculative price or a held ticker's live
 price. Warn when targets are unpriced and therefore uncounted.
 
-### `/more/categories`, `/more/wallets`, `/more/providers`
+### `/more/categories`, `/more/wallets`, `/more/paylater/providers`
 **Categories** show one tab per kind (Expense first). Rows are names only; a tap opens a sheet with
 rename, favorite, archive/restore, and **hard delete only when already archived** (FK design makes it
 safe: transactions go uncategorized, budgets cascade, paylater unlinks). Below the list: "Add
@@ -1504,7 +1508,7 @@ category" (adds to the current tab), a closed **Automatic** group (ids from
 closed **Archived** group with Restore, and a closed **Groups** section. Budget period is edited in
 Budgets; `is_installment` is set by providers only.
 
-**Reordering** (categories, groups, wallets) happens only in the explicit "Reorder" mode
+**Reordering** (categories, groups, wallets, providers) happens only in the explicit "Reorder" mode
 (`Reorderable`): drag by handle or "To top", one save on Done, `sort_order` renumbered 0..n writing
 only changed rows. Automatic and archived categories keep their slots.
 

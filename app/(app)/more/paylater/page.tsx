@@ -244,6 +244,13 @@ export default async function PaylaterPage({
         providers={providers}
         defaultMonth={monthKey.slice(0, 7)}
       />
+
+      <Link
+        href="/more/paylater/providers"
+        className="mx-auto flex h-11 w-fit items-center px-3 text-[13px] font-semibold text-forest-800"
+      >
+        Providers
+      </Link>
     </div>
   );
 }

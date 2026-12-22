@@ -4,8 +4,6 @@ import { useState } from "react";
 import Collapse from "@/components/Collapse";
 import {
   Check,
-  ChevronDown,
-  ChevronUp,
   Ellipsis,
   Pencil,
   Trash,
@@ -29,8 +27,6 @@ interface ManageRowProps {
    * of both (atlas-ux-plan-manage-pages.md C6).
    */
   deleteMessage?: React.ReactNode;
-  onMoveUp?: () => void | Promise<void>;
-  onMoveDown?: () => void | Promise<void>;
   /** DOM id, so an add form can jump to this row once it exists (`.target-flash`). */
   anchorId?: string;
   /** Extra controls rendered under the name — period select, installment toggle, etc. */
@@ -45,8 +41,6 @@ export default function ManageRow({
   onToggleArchive,
   onDelete,
   deleteMessage,
-  onMoveUp,
-  onMoveDown,
   anchorId,
   children,
 }: ManageRowProps) {
@@ -59,7 +53,7 @@ export default function ManageRow({
   // the everyday pair inline is what buys every remaining target its 44px, instead of five
   // 36px ones sharing a row (atlas-ux-plan-manage-pages.md, Categories UX #5).
   const canDelete = archived && Boolean(onDelete);
-  const hasMenu = Boolean(onMoveUp || onMoveDown || canDelete);
+  const hasMenu = Boolean(canDelete);
 
   return (
     <div
@@ -140,16 +134,6 @@ export default function ManageRow({
 
       <Collapse open={menuOpen && hasMenu && !editing} className="pt-2">
         <div className="divide-y divide-[var(--border-subtle)] overflow-hidden rounded-[var(--radius-input)] bg-cream-100">
-          {onMoveUp && (
-            <MenuAction label="Move up" onClick={onMoveUp}>
-              <ChevronUp size={18} />
-            </MenuAction>
-          )}
-          {onMoveDown && (
-            <MenuAction label="Move down" onClick={onMoveDown}>
-              <ChevronDown size={18} />
-            </MenuAction>
-          )}
           {canDelete && (
             <button
               type="button"
@@ -234,29 +218,6 @@ function IconAction({
         className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-forest-50 ${className}`}
       >
         {children}
-      </button>
-    </form>
-  );
-}
-
-/** One labelled row inside the overflow panel — a real label, not an icon needing a title. */
-function MenuAction({
-  label,
-  onClick,
-  children,
-}: {
-  label: string;
-  onClick: () => void | Promise<void>;
-  children: React.ReactNode;
-}) {
-  return (
-    <form action={onClick}>
-      <button
-        type="submit"
-        className="flex h-11 w-full items-center gap-2 px-3 text-left text-[14px] font-semibold text-ink-700"
-      >
-        {children}
-        {label}
       </button>
     </form>
   );

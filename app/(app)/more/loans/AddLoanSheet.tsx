@@ -7,6 +7,7 @@ import MonthPicker from "@/components/MonthPicker";
 import SubmitButton from "@/components/SubmitButton";
 import { todayISO } from "@/lib/format";
 import type { PaylaterProvider, Wallet } from "@/lib/types";
+import ProviderPicker from "../paylater/ProviderPicker";
 import { addLoan, type LoanState } from "./actions";
 
 const EMPTY: LoanState = {};
@@ -124,22 +125,8 @@ function AddLoanForm({
             Paid back monthly
           </label>
         </>
-      ) : providers.length === 0 ? (
-        <p className="text-[13px] text-ink-500">Add an installment provider first.</p>
       ) : (
-        <label className="block">
-          <span className="label mb-1 block">Provider</span>
-          <select
-            name="provider_id"
-            className="field"
-          >
-            {providers.map((p) => (
-              <option key={p.id} value={String(p.id)}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        <ProviderPicker providers={providers} />
       )}
 
       <label className="block">

@@ -7,6 +7,7 @@ import SubmitButton from "@/components/SubmitButton";
 import type { PaylaterProvider } from "@/lib/types";
 import { addPaylaterItem, type InstallmentState } from "./actions";
 import { addMonths } from "./months";
+import ProviderPicker from "./ProviderPicker";
 
 /**
  * The add-an-installment form, for a `FormSheet` (atlas-ux-plan-manage-pages.md C2).
@@ -45,7 +46,12 @@ export default function AddInstallmentForm({
   }, [state, onSaved]);
 
   return (
-    <form action={formAction} className="space-y-3">
+    <form
+      action={formAction}
+      // Keeps what was typed and picked when a save is rejected (React resets forms otherwise).
+      onReset={(e) => e.preventDefault()}
+      className="space-y-3"
+    >
       <label className="block">
         <span className="label mb-1 block">Item</span>
         <input
@@ -87,17 +93,7 @@ export default function AddInstallmentForm({
         </p>
       </div>
 
-      <label className="block">
-        <span className="label mb-1 block">Provider</span>
-        <select name="provider_id" className="field" defaultValue="">
-          <option value="">None</option>
-          {providers.map((p) => (
-            <option key={p.id} value={String(p.id)}>
-              {p.name}
-            </option>
-          ))}
-        </select>
-      </label>
+      <ProviderPicker providers={providers} optional />
 
       <label className="block">
         <span className="label mb-1 block">Note</span>

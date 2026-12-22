@@ -47,7 +47,8 @@ function revalidateManage() {
 
   revalidatePath("/more/wallets");
   revalidatePath("/more/categories");
-  revalidatePath("/more/providers");
+  revalidatePath("/more/paylater");
+  revalidatePath("/more/paylater/providers");
   revalidatePath("/more/budgets");
   revalidatePath("/more/cards");
   revalidatePath("/dashboard");
@@ -72,7 +73,7 @@ const ORDER_ERROR = "Could not save the new order. It was not changed.";
  * table. A failed write puts the rows back to their old numbers.
  */
 async function saveOrder(
-  table: "wallets" | "categories" | "category_groups",
+  table: "wallets" | "categories" | "category_groups" | "paylater_providers",
   tag: string,
   rows: OrderRow[],
   orderedIds: number[]
@@ -98,6 +99,34 @@ async function saveOrder(
   updateTag(tag);
   revalidatePath("/", "layout");
   return failed ? { error: ORDER_ERROR } : { ok: true };
+}
+
+/**
+ * Reorder the active rows of a table with an `archived` flag. Archived ones keep their relative
+ * order after them, and the whole table stays numbered 0..n.
+ */
+async function reorderActive(
+  table: "wallets" | "paylater_providers",
+  tag: string,
+  activeIds: number[]
+): Promise<ManageState> {
+  const sb = supabaseServer();
+  const { data, error } = await sb
+    .from(table)
+    .select("id, archived, sort_order")
+    .order("sort_order", { ascending: true })
+    .order("id", { ascending: true });
+  if (error) return { error: ORDER_ERROR };
+
+  const all = (data ?? []) as (OrderRow & { archived: boolean })[];
+  const activeSet = new Set(all.filter((r) => !r.archived).map((r) => r.id));
+  const moving = activeIds.filter((id) => activeSet.has(id));
+  const named = new Set(moving);
+  // An active row missing from the payload (added meanwhile) keeps its place at the end.
+  const rest = all.filter((r) => !r.archived && !named.has(r.id)).map((r) => r.id);
+  const archivedIds = all.filter((r) => r.archived).map((r) => r.id);
+
+  return saveOrder(table, tag, all, [...moving, ...rest, ...archivedIds]);
 }
 
 // =============================================================================
@@ -150,28 +179,9 @@ export async function toggleWalletArchived(
   revalidateManage();
 }
 
-/**
- * Persist a new order of the active wallets. Archived ones keep their relative order after
- * them, and the whole table stays numbered 0..n.
- */
+/** Persist a new order of the active wallets. */
 export async function reorderWallets(activeIds: number[]): Promise<ManageState> {
-  const sb = supabaseServer();
-  const { data, error } = await sb
-    .from("wallets")
-    .select("id, archived, sort_order")
-    .order("sort_order", { ascending: true })
-    .order("id", { ascending: true });
-  if (error) return { error: ORDER_ERROR };
-
-  const all = (data ?? []) as (OrderRow & { archived: boolean })[];
-  const activeSet = new Set(all.filter((w) => !w.archived).map((w) => w.id));
-  const moving = activeIds.filter((id) => activeSet.has(id));
-  const named = new Set(moving);
-  // An active wallet missing from the payload (added meanwhile) keeps its place at the end.
-  const rest = all.filter((w) => !w.archived && !named.has(w.id)).map((w) => w.id);
-  const archivedIds = all.filter((w) => w.archived).map((w) => w.id);
-
-  return saveOrder("wallets", TAGS.wallets, all, [...moving, ...rest, ...archivedIds]);
+  return reorderActive("wallets", TAGS.wallets, activeIds);
 }
 
 /**
@@ -582,27 +592,39 @@ export async function resolveProviderCategory(
   return categoryId;
 }
 
-export async function addProvider(formData: FormData): Promise<void> {
-  const name = text(formData.get("name"));
-  if (!name) return;
+/** Add a provider by name, with its category. Returns the id so a picker can select it. */
+export async function createProvider(
+  rawName: string
+): Promise<{ id?: number; error?: string }> {
+  const name = rawName.trim();
+  if (!name) return { error: "Give the provider a name." };
 
   const sb = supabaseServer();
-  const { data: last } = await sb
+  const { data: all, error: readError } = await sb
     .from("paylater_providers")
-    .select("sort_order")
-    .order("sort_order", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+    .select("name, archived, sort_order");
+  if (readError) return { error: "Could not add the provider." };
 
-  const { data: created } = await sb
+  const same = (all ?? []).find((p) => String(p.name).toLowerCase() === name.toLowerCase());
+  if (same) {
+    return {
+      error: same.archived
+        ? "That provider is archived. Restore it from Providers."
+        : "A provider with that name already exists.",
+    };
+  }
+
+  const last = Math.max(-1, ...(all ?? []).map((p) => Number(p.sort_order ?? -1)));
+  const { data: created, error } = await sb
     .from("paylater_providers")
-    .insert({ name, sort_order: Number(last?.sort_order ?? -1) + 1 })
+    .insert({ name, sort_order: last + 1 })
     .select("id")
     .maybeSingle();
+  if (error || !created) return { error: "Could not add the provider." };
 
-  if (created) await resolveProviderCategory(Number(created.id));
+  await resolveProviderCategory(Number(created.id));
   revalidateManage();
-  revalidatePath("/more/paylater");
+  return { id: Number(created.id) };
 }
 
 /** Renaming a provider renames its category too — best effort, so a clash cannot block it. */
@@ -641,29 +663,8 @@ export async function toggleProviderArchived(
   revalidatePath("/more/paylater");
 }
 
-export async function moveProvider(id: number, delta: number): Promise<void> {
-  const sb = supabaseServer();
-  const { data } = await sb
-    .from("paylater_providers")
-    .select("id")
-    .order("sort_order", { ascending: true })
-    .order("id", { ascending: true });
-
-  const list = (data ?? []) as { id: number }[];
-  const from = list.findIndex((p) => p.id === id);
-  const to = from + delta;
-  if (from < 0 || to < 0 || to >= list.length) return;
-
-  const [moved] = list.splice(from, 1);
-  list.splice(to, 0, moved);
-
-  await Promise.all(
-    list.map((p, index) =>
-      sb.from("paylater_providers").update({ sort_order: index }).eq("id", p.id)
-    )
-  );
-  revalidateManage();
-  revalidatePath("/more/paylater");
+export async function reorderProviders(activeIds: number[]): Promise<ManageState> {
+  return reorderActive("paylater_providers", TAGS.paylaterProviders, activeIds);
 }
 
 // =============================================================================
