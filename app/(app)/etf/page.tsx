@@ -1,14 +1,16 @@
 import ConfirmDeleteButton from "@/components/ConfirmDeleteButton";
 import RefreshOnFocus from "@/components/RefreshOnFocus";
 import { ChevronRight } from "@/components/icons";
-import { getEtfPortfolio, getEtfTrades, type EtfTrade } from "@/lib/etf";
+import { getWallets } from "@/lib/data";
+import { getEtfAddOptions, getEtfPortfolio, getEtfTrades, type EtfTrade } from "@/lib/etf";
+import { getSettings, mappedWalletId } from "@/lib/settings";
 import {
   formatDateShort,
   formatRupiah,
   formatUnits,
   formatUsd,
 } from "@/lib/format";
-import { EtfAddBrokerSheet } from "./EtfForms";
+import { EtfAddBrokerSheet, EtfUsdSheet } from "./EtfForms";
 import { deleteEtfBroker, deleteEtfTrade } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -36,7 +38,13 @@ function signed(n: number, fmt: (v: number) => string): string {
 }
 
 export default async function EtfPage() {
-  const [portfolio, trades] = await Promise.all([getEtfPortfolio(), getEtfTrades()]);
+  const [portfolio, trades, options, wallets, settings] = await Promise.all([
+    getEtfPortfolio(),
+    getEtfTrades(),
+    getEtfAddOptions(),
+    getWallets(),
+    getSettings(),
+  ]);
 
   const brokers = portfolio.brokers.map((b) => ({ id: b.account.id, name: b.account.name }));
   const brokerName = new Map(brokers.map((b) => [b.id, b.name]));
@@ -139,8 +147,14 @@ export default async function EtfPage() {
             )}
           </section>
 
+          <EtfUsdSheet
+            options={options}
+            wallets={wallets}
+            defaultWalletId={mappedWalletId(settings, wallets, "wallet_etf")}
+          />
+
           {/* --- Quiet line: rupiah side, never the lead ----------------------- */}
-          <p className="-mt-2 flex flex-wrap items-baseline gap-x-1.5 px-1 text-[13px] text-ink-500">
+          <p className="flex flex-wrap items-baseline gap-x-1.5 px-1 text-[13px] text-ink-500">
             <span>Total value</span>
             <span className="tabular-nums">{formatUsd(portfolio.totalValueUsd)}</span>
             {valueIdr !== null && (
@@ -182,11 +196,10 @@ export default async function EtfPage() {
             )}
           </p>
 
-          {/* --- Recording lives in the Add sheet ------------------------------- */}
+          {/* --- Trades are recorded from the Add sheet ------------------------------- */}
           <p className="px-1 text-[13px] text-ink-500">
             Record a trade or dividend from <strong>Add</strong>, then <strong>Trade</strong>{" "}
-            and <strong>ETF</strong>. Move money to or from dollars under{" "}
-            <strong>Add</strong>, then <strong>USD</strong>.
+            and <strong>ETF</strong>.
           </p>
 
           {/* --- Holdings ------------------------------------------------------ */}

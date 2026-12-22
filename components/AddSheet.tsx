@@ -8,7 +8,6 @@ import {
   useTransition,
 } from "react";
 import AddTradeForm from "@/components/AddTradeForm";
-import { AddUsdMoveForm } from "@/components/AddEtfForms";
 import type { EtfAddOptions } from "@/lib/etf";
 import type { BondAddOptions } from "@/lib/bonds";
 import type { CryptoAddOptions } from "@/lib/crypto";
@@ -41,7 +40,7 @@ import type {
  * One screen, built to be used with the keyboard open: date chips (Today / Yesterday /
  * Other), the amount, the favorite categories ("All…" opens the full list), one wallet
  * button that remembers the last one used, then Save or Save + next. A category's kind is
- * the transaction type, so there is no type switch. Trade, USD and Forex are text links to
+ * the transaction type, so there is no type switch. Trade and Forex are text links to
  * their own forms.
  *
  * Transfers and withdrawals are deliberately NOT here — they move money rather than record
@@ -113,7 +112,6 @@ export default function AddSheet({
   categories,
   recurring,
   stockWalletId = null,
-  etfWalletId = null,
   etf = EMPTY_ETF,
   bondWalletId = null,
   bond = EMPTY_BOND,
@@ -129,8 +127,6 @@ export default function AddSheet({
   recurring: RecurringEntry[];
   /** The mapped default stock wallet, pre-selected on the Trade form. */
   stockWalletId?: number | null;
-  /** The mapped default ETF wallet, pre-selected on the USD top-up / withdraw form. */
-  etfWalletId?: number | null;
   /** Brokers, known tickers and the last ETF, so an ETF dividend is one field. */
   etf?: EtfAddOptions;
   bondWalletId?: number | null;
@@ -144,7 +140,7 @@ export default function AddSheet({
   onClose: () => void;
 }) {
   // "transaction" is the entry screen; the others are their own forms.
-  const [mode, setMode] = useState<"transaction" | "trade" | "usd" | "forex">("transaction");
+  const [mode, setMode] = useState<"transaction" | "trade" | "forex">("transaction");
   const [categoryId, setCategoryId] = useState<number | null>(null);
   const [walletPick, setWalletPick] = useState<Wallets>({ out: null, in: null });
   const [amount, setAmount] = useState("");
@@ -336,7 +332,7 @@ export default function AddSheet({
   ].reduce((sum, amt) => sum + parseAmount(amt), 0);
 
   const isOwnForm = mode !== "transaction";
-  // The Trade, USD and Forex forms are their own <form>, so the sheet shell is a plain div then.
+  // The Trade and Forex forms are their own <form>, so the sheet shell is a plain div then.
   const Shell = (isOwnForm ? "div" : "form") as "form";
   const shellProps = isOwnForm
     ? {}
@@ -358,8 +354,6 @@ export default function AddSheet({
   const title =
     mode === "trade"
       ? "Record a trade"
-      : mode === "usd"
-        ? "Top up / withdraw USD"
         : mode === "forex"
           ? "Convert or spend foreign currency"
           : `Add ${type}`;
@@ -463,17 +457,6 @@ export default function AddSheet({
                     bondWalletId={bondWalletId}
                     crypto={crypto}
                     cryptoWalletId={cryptoWalletId}
-                    onSaved={(label) => {
-                      setToast(label);
-                      onClose();
-                    }}
-                  />
-                ) : mode === "usd" ? (
-                  <AddUsdMoveForm
-                    options={etf}
-                    wallets={wallets}
-                    occurredOn={occurredOn}
-                    defaultWalletId={etfWalletId}
                     onSaved={(label) => {
                       setToast(label);
                       onClose();
@@ -744,7 +727,6 @@ export default function AddSheet({
                     {(
                       [
                         ["trade", "Trade"],
-                        ["usd", "USD"],
                         ["forex", "Forex"],
                       ] as const
                     ).map(([key, label], i) => (

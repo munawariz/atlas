@@ -1,12 +1,16 @@
 "use client";
 
-import { useActionState, useEffect } from "react";
+import { useActionState, useEffect, useState } from "react";
+import { AddUsdMoveForm } from "@/components/AddEtfForms";
 import FormSheet from "@/components/FormSheet";
 import SubmitButton from "@/components/SubmitButton";
 import {
   addEtfBroker,
   type EtfState,
 } from "./actions";
+import { todayISO } from "@/lib/format";
+import type { EtfAddOptions } from "@/lib/etf";
+import type { Wallet } from "@/lib/types";
 
 const INITIAL: EtfState = {};
 
@@ -68,5 +72,54 @@ function EtfAddBroker({ onDone }: { onDone?: () => void }) {
       <Feedback state={state} done="Broker added." />
       <SubmitButton pendingChildren="Saving…">Add broker</SubmitButton>
     </form>
+  );
+}
+
+interface UsdMoveProps {
+  options: EtfAddOptions;
+  wallets: Wallet[];
+  defaultWalletId: number | null;
+}
+
+/** Top up or withdraw USD: the only place money crosses between rupiah and a broker. */
+export function EtfUsdSheet(props: UsdMoveProps) {
+  const [saved, setSaved] = useState<string | null>(null);
+  return (
+    <div>
+      <FormSheet triggerLabel="Top up / withdraw USD" title="Top up / withdraw USD">
+        {(close) => (
+          <UsdMove
+            {...props}
+            onSaved={(label) => {
+              setSaved(label);
+              close();
+            }}
+          />
+        )}
+      </FormSheet>
+      {saved && (
+        <p role="status" className="mt-2 text-center text-[13px] font-medium text-positive-600">
+          {saved}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function UsdMove({ onSaved, ...props }: UsdMoveProps & { onSaved: (label: string) => void }) {
+  const [occurredOn, setOccurredOn] = useState(todayISO);
+  return (
+    <div className="space-y-2">
+      <label className="block">
+        <span className="label text-ink-500">Date</span>
+        <input
+          type="date"
+          value={occurredOn}
+          onChange={(e) => e.target.value && setOccurredOn(e.target.value)}
+          className="field mt-1"
+        />
+      </label>
+      <AddUsdMoveForm {...props} occurredOn={occurredOn} onSaved={onSaved} />
+    </div>
   );
 }

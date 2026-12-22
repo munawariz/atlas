@@ -145,7 +145,7 @@ export async function recordEtfMove(
   // Both sides are typed: the rupiah and the dollars. The rate is never entered; it is what
   // the two amounts imply (rupiah / dollars), so any broker fee or tax is simply absorbed in
   // it. `idr` is the rupiah converted — the dollars' cost basis on a top-up, the gross
-  // proceeds on a withdrawal. (`fee` and `tax` stay supported by the action but the Add sheet
+  // proceeds on a withdrawal. (`fee` and `tax` stay supported by the action but the form
   // no longer sends them.)
   const usd = cents(decimal(formData.get("usd")));
   const idr = digits(formData.get("idr"));

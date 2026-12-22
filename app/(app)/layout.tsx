@@ -37,7 +37,6 @@ async function NavWithOptions() {
       categories={categories}
       recurring={recurring}
       stockWalletId={mappedWalletId(settings, wallets, "wallet_stock")}
-      etfWalletId={mappedWalletId(settings, wallets, "wallet_etf")}
       etf={etf}
       bondWalletId={mappedWalletId(settings, wallets, "wallet_bond")}
       bond={bond}

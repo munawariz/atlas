@@ -164,7 +164,7 @@ search (shown directly when there are no favorites), one **From** / **To** butto
 remembers the wallet last used on this device (`ft_add_wallet`), an optional note, and
 **Save** or **Save + next** (keeps date and wallet). Choosing a category **derives the
 transaction type from its kind**: expense/saving/investment ask **From**, income asks **To**.
-Trade, USD and Forex are text links under the form. Due recurring entries sit in a collapsed
+Trade and Forex are text links under the form. Due recurring entries sit in a collapsed
 **Drafts** row. Groups stay stored and managed on Categories, but the sheet no longer lists
 them. Transfers and withdrawals live in their own **Move sheet** (`components/MoveSheet.tsx`),
 opened from the tab bar's fourth slot (which replaced Budget; Budgets is reached via More).
@@ -1409,9 +1409,10 @@ realized P/L and dividends, recent activity. **With one broker there is a single
 takes every entry and ledger row with it. A buy is refused beyond the broker's cash; a sell
 beyond units held.
 
-Nothing is recorded on this page any more. From the **Add sheet**: *Trade → ETF (USD)* records
+USD is topped up or withdrawn on this page; trades are recorded from the **Add sheet**: *Trade → ETF (USD)* records
 Dividend (default; only the USD amount is typed, ticker and broker prefilled from the last ETF
-entry, date from the sheet header), Buy or Sell; the **USD** pill is *Top up / withdraw USD*
+entry, date from the sheet header), Buy or Sell. The **Top up / withdraw USD** button under the
+hero (`EtfUsdSheet`) opens a bottom sheet with a date and `AddUsdMoveForm`
 (rupiah sent or received, USD received or sent, wallet, Top up | Withdraw). The rate is
 **derived** (rupiah ÷ USD) and shown read-only; there is no rate, fee or tax input, so
 `recordEtfMove` books fee/tax as 0 and the ledger rows are otherwise unchanged. The broker

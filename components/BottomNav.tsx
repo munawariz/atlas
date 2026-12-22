@@ -52,7 +52,6 @@ export default function BottomNav({
   categories = [],
   recurring = [],
   stockWalletId = null,
-  etfWalletId = null,
   etf,
   bondWalletId = null,
   bond,
@@ -65,7 +64,6 @@ export default function BottomNav({
   categories?: Category[];
   recurring?: RecurringEntry[];
   stockWalletId?: number | null;
-  etfWalletId?: number | null;
   etf?: EtfAddOptions;
   bondWalletId?: number | null;
   bond?: BondAddOptions;
@@ -176,7 +174,6 @@ export default function BottomNav({
             categories={categories}
             recurring={recurring}
             stockWalletId={stockWalletId}
-            etfWalletId={etfWalletId}
             etf={etf}
             bondWalletId={bondWalletId}
             bond={bond}
