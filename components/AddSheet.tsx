@@ -145,7 +145,6 @@ export default function AddSheet({
   const [walletPick, setWalletPick] = useState<Wallets>({ out: null, in: null });
   const [amount, setAmount] = useState("");
   const [description, setDescription] = useState("");
-  const [noteOpen, setNoteOpen] = useState(false);
   const [occurredOn, setOccurredOn] = useState(todayISO());
   const [picker, setPicker] = useState<"category" | "wallet" | null>(null);
   const [added, setAdded] = useState({ count: 0, total: 0 });
@@ -182,7 +181,6 @@ export default function AddSheet({
     setCategoryId(null);
     setAmount("");
     setDescription("");
-    setNoteOpen(false);
     setOccurredOn(todayISO());
     setPicker(null);
     setAdded({ count: 0, total: 0 });
@@ -298,7 +296,6 @@ export default function AddSheet({
       setCategoryId(null);
       setAmount("");
       setDescription("");
-      setNoteOpen(false);
       amountRef.current?.focus();
     });
   }
@@ -700,28 +697,16 @@ export default function AddSheet({
                         No wallets yet. Add one under More → Wallets.
                       </p>
                     )}
-                    {!noteOpen && (
-                      <button
-                        type="button"
-                        onClick={() => setNoteOpen(true)}
-                        className="h-10 shrink-0 px-2 text-[14px] font-semibold text-heading"
-                      >
-                        + note
-                      </button>
-                    )}
                   </div>
 
-                  {noteOpen && (
-                    <input
-                      autoFocus
-                      value={description}
-                      onChange={(e) => setDescription(e.target.value)}
-                      placeholder="Note"
-                      aria-label="Note"
-                      autoComplete="off"
-                      className="field mb-2 h-11"
-                    />
-                  )}
+                  <input
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    placeholder="Note (optional)"
+                    aria-label="Note"
+                    autoComplete="off"
+                    className="field mb-2 h-11"
+                  />
 
                   <div className="flex justify-center gap-1 pb-2 text-[12px] text-ink-500">
                     {(
