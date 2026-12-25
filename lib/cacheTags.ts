@@ -2,11 +2,12 @@
  * Data-cache tags for the slow-moving tables — the ones cached across requests with
  * `unstable_cache` and flushed by `revalidateTag` from the actions that write them.
  *
- * Deliberately NOT tagged/cached: transactions, deltas, balances, budgets, trades, loans,
- * paylater items/payments. Those change on everyday writes; their queries are month-scoped
- * and cheap, and the invalidation surface isn't worth it.
+ * Everything else (transactions, balances, budgets, trades, loans) is cached one level down,
+ * per Supabase request, under the single `db` tag, which any write flushes
+ * (lib/supabaseServer.ts).
  */
 export const TAGS = {
+  db: "db",
   wallets: "wallets",
   categories: "categories",
   categoryGroups: "category-groups",

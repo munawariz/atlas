@@ -746,6 +746,13 @@ export const config = {
 Throw a helpful error if either env var is missing. **This must never be imported by a client
 component** — every `lib/*` module that touches it starts with `import "server-only"`.
 
+**Read cache.** The client's `fetch` keeps every `GET` and read-only RPC in Next's data cache under the `db` tag,
+and any `POST/PATCH/DELETE` through the same client (other than the read-only RPCs listed in
+`READ_RPCS`) flushes it, so write only through this client. A new read-only RPC belongs in
+`READ_RPCS`. Edits made outside the deployment (dashboard, SQL, another server on the same
+database) appear within about 10 minutes. `next.config.ts` also keeps visited pages in the
+browser for 30s (`staleTimes`).
+
 There is **no Supabase RLS and no per-user auth** — the password gate is the entire security
 boundary, and the service-role key never leaves the server.
 

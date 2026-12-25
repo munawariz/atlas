@@ -541,11 +541,15 @@ export async function getBudgetsForMonth(
   const sb = supabaseServer();
   const effective = new Map<number, EffectiveBudget>();
 
-  const { data: rules, error: rulesError } = await sb
-    .from("recurring_budgets")
-    .select("category_id, amount, effective_from")
-    .lte("effective_from", monthKey)
-    .order("effective_from", { ascending: true });
+  const [{ data: rules, error: rulesError }, { data: overrides, error: overridesError }] =
+    await Promise.all([
+      sb
+        .from("recurring_budgets")
+        .select("category_id, amount, effective_from")
+        .lte("effective_from", monthKey)
+        .order("effective_from", { ascending: true }),
+      sb.from("budgets").select("category_id, amount").eq("month", monthKey),
+    ]);
   if (rulesError && !isMissingTable(rulesError)) throw rulesError;
 
   for (const rule of (rules ?? []) as {
@@ -559,10 +563,6 @@ export async function getBudgetsForMonth(
     });
   }
 
-  const { data: overrides, error: overridesError } = await sb
-    .from("budgets")
-    .select("category_id, amount")
-    .eq("month", monthKey);
   if (overridesError && !isMissingTable(overridesError)) throw overridesError;
 
   for (const row of (overrides ?? []) as {
