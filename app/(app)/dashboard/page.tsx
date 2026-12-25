@@ -440,24 +440,29 @@ export default async function DashboardPage({
                     )} over ${SPARK_DAYS} days`}
                   />
 
-                  <div className="-mx-1 mt-4 flex snap-x snap-mandatory gap-2 overflow-x-auto px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                    {cashWallets.map((wallet) => (
-                      <div
-                        key={wallet.id}
-                        className="min-w-[118px] shrink-0 snap-start rounded-[14px] px-3 py-2.5"
-                        style={{ background: "rgb(255 255 255 / 0.08)" }}
-                      >
+                  {/* Two rows that scroll sideways, filled down then across. A column is half
+                      the hero so the next one peeks in, and widens rather than clip an amount:
+                      the column sizes to its cells, and the name is kept out of that width. */}
+                  <div className="mt-4 [container-type:inline-size]">
+                    <div
+                      className={`grid snap-x snap-mandatory auto-cols-max grid-flow-col gap-x-3 gap-y-2.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
+                        cashWallets.length > 2 ? "grid-rows-[repeat(2,auto)]" : "grid-rows-[auto]"
+                      }`}
+                    >
+                      {cashWallets.map((wallet) => (
                         <div
-                          className="truncate text-[12px] font-semibold"
-                          style={{ color: "var(--color-forest-200)" }}
+                          key={wallet.id}
+                          className="min-w-[max(124px,calc((100cqw-40px)/2))] snap-start"
                         >
-                          {wallet.name}
+                          <div className="w-0 min-w-full truncate text-[12px] font-semibold text-forest-200">
+                            {wallet.name}
+                          </div>
+                          <div className="priv-left whitespace-nowrap font-display text-[15px] font-bold text-white tabular-nums">
+                            {formatRupiah(balances.get(wallet.id) ?? 0)}
+                          </div>
                         </div>
-                        <div className="font-display text-[15px] font-bold text-white tabular-nums">
-                          {formatRupiahShort(balances.get(wallet.id) ?? 0)}
-                        </div>
-                      </div>
-                    ))}
+                      ))}
+                    </div>
                   </div>
 
                   {(cardWallets.length > 0 || forexRows.length > 0) && (

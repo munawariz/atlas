@@ -1252,7 +1252,7 @@ all three panels are server-rendered and passed as props):
 **Overview tab**
 1. **Net worth hero** — `Networth · end of day`, computed as start-of-month balances
    (`deriveWalletBalances(prevMonthKey)`) plus this month's moves up to and including the selected
-   day. Shows the day's ▲/▼ delta, a 2-column per-wallet grid, and — if any forex holdings — a
+   day. Shows the day's ▲/▼ delta, a two-row per-wallet grid with exact amounts that scrolls sideways (one row for 1–2 wallets), and — if any forex holdings — a
    separate "Forex · in IDR" block (units as of that day, the day's unit change, live rate,
    explicitly labeled *separate* from net worth). Credit card debt is subtracted from the headline
    (and the sparkline and day delta) and named on its own line; the wallet grid leaves cards out.
