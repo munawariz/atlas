@@ -183,6 +183,10 @@ export default function BottomNav({
             open={addOpen}
             reviewDue={reviewDue}
             onClose={() => setAddOpen(false)}
+            onReopen={() => {
+              setReviewDue(true);
+              setAddOpen(true);
+            }}
           />
 
           <MoveSheet

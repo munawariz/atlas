@@ -121,6 +121,7 @@ export default function AddSheet({
   open,
   reviewDue = false,
   onClose,
+  onReopen,
 }: {
   wallets: Wallet[];
   categories: Category[];
@@ -138,6 +139,8 @@ export default function AddSheet({
   /** Opened from "review due": show the due list instead of starting at the amount. */
   reviewDue?: boolean;
   onClose: () => void;
+  /** Reopens the sheet on its drafts, after a background save failed. */
+  onReopen: () => void;
 }) {
   // "transaction" is the entry screen; the others are their own forms.
   const [mode, setMode] = useState<"transaction" | "trade" | "forex">("transaction");
@@ -148,8 +151,12 @@ export default function AddSheet({
   const [occurredOn, setOccurredOn] = useState(todayISO());
   const [picker, setPicker] = useState<"category" | "wallet" | null>(null);
   const [added, setAdded] = useState({ count: 0, total: 0 });
-  const [error, setError] = useState<string | null>(null);
-  const [saving, startSave] = useTransition();
+  // Single saves still on their way. The sheet does not wait for them.
+  const [inFlight, setInFlight] = useState(0);
+  const openRef = useRef(open);
+  openRef.current = open;
+  // Counts openings, so a late failure never lowers a newer session's "added" tally.
+  const session = useRef(0);
   const [draftsOpen, setDraftsOpen] = useState(false);
   const amountRef = useRef<HTMLInputElement>(null);
   const viewport = useVisibleViewport(open);
@@ -177,6 +184,7 @@ export default function AddSheet({
   // A fresh flow every time the sheet opens; only the wallet is remembered.
   useEffect(() => {
     if (!open) return;
+    session.current += 1;
     setMode("transaction");
     setCategoryId(null);
     setAmount("");
@@ -184,7 +192,6 @@ export default function AddSheet({
     setOccurredOn(todayISO());
     setPicker(null);
     setAdded({ count: 0, total: 0 });
-    setError(null);
     setDraftsOpen(reviewDue);
     const seed = readJson<{ walletId?: number }>(LAST_KEY)?.walletId ?? null;
     setWalletPick(readJson<Wallets>(WALLET_KEY) ?? { out: seed, in: seed });
@@ -250,54 +257,76 @@ export default function AddSheet({
   const chips =
     selected && !selected.is_favorite ? [selected, ...favorites] : favorites;
 
-  const ready = Boolean(selected && wallet && parseAmount(amount) > 0) && !saving;
+  const ready = Boolean(selected && wallet && parseAmount(amount) > 0);
 
   function chooseCategory(id: number) {
     setCategoryId(id);
-    setError(null);
     setPicker(null);
     amountRef.current?.focus();
   }
 
+  // Optimistic: the sheet closes (or clears) at once and the save runs behind it. An entry
+  // that does not make it is moved into Drafts, which survive a reload, and the sheet reopens.
   function save(next: boolean) {
     if (!ready || !selected || !wallet) return;
-    setError(null);
-    const fd = new FormData();
-    fd.set("type", type);
-    fd.set("amount", amount);
-    fd.set("occurred_on", occurredOn);
-    fd.set("description", description);
-    fd.set("category_id", String(selected.id));
-    fd.set(side === "in" ? "dest_wallet_id" : "source_wallet_id", String(wallet.id));
+    const entry: DraftTransaction = {
+      type,
+      amount,
+      occurred_on: occurredOn,
+      description,
+      category_id: selected.id,
+      source_wallet_id: side === "out" ? wallet.id : null,
+      dest_wallet_id: side === "in" ? wallet.id : null,
+    };
 
-    startSave(async () => {
-      let result: AddState;
-      try {
-        result = await addTransaction({}, fd);
-      } catch {
-        return setError("Could not reach Atlas. Check History before trying again.");
-      }
-      if (!result.ok) return setError(result.error ?? "Could not save that.");
+    const remembered = { ...walletPick, [side]: wallet.id };
+    setWalletPick(remembered);
+    try {
+      localStorage.setItem(WALLET_KEY, JSON.stringify(remembered));
+    } catch {
+      // Non-fatal: the next entry starts on the first wallet.
+    }
 
-      const remembered = { ...walletPick, [side]: wallet.id };
-      setWalletPick(remembered);
-      try {
-        localStorage.setItem(WALLET_KEY, JSON.stringify(remembered));
-      } catch {
-        // Non-fatal: the next entry starts on the first wallet.
-      }
-
-      if (!next) {
-        setToast(result.savedLabel ?? "Saved");
-        return onClose();
-      }
+    if (next) {
       // Date and wallet stay for the next one.
       setAdded((a) => ({ count: a.count + 1, total: a.total + parseAmount(amount) }));
       setCategoryId(null);
       setAmount("");
       setDescription("");
       amountRef.current?.focus();
-    });
+    } else {
+      onClose();
+    }
+    setToast(null);
+    setInFlight((n) => n + 1);
+    void send(entry, next ? session.current : null);
+  }
+
+  async function send(entry: DraftTransaction, addedIn: number | null) {
+    const fd = new FormData();
+    for (const [k, v] of Object.entries(entry)) if (v !== null) fd.set(k, String(v));
+
+    let result: AddState;
+    try {
+      result = await addTransaction({}, fd);
+    } catch {
+      // The request may or may not have arrived, so say so before it is sent twice.
+      result = { error: "Could not reach Atlas. Check History before saving it again." };
+    }
+    setInFlight((n) => n - 1);
+    if (result.ok) return setToast(result.savedLabel ?? "Saved");
+
+    setDrafts((all) => [...all, entry]);
+    setBulkError(`Not saved: ${result.error ?? "Could not save that."}`);
+    setDraftsOpen(true);
+    setToast("Not saved. Kept in Drafts.");
+    if (addedIn === session.current) {
+      setAdded((a) => ({
+        count: Math.max(0, a.count - 1),
+        total: Math.max(0, a.total - parseAmount(entry.amount)),
+      }));
+    }
+    if (!openRef.current) onReopen();
   }
 
   function saveDrafts() {
@@ -565,9 +594,10 @@ export default function AddSheet({
                                   <button
                                     type="button"
                                     aria-label="Remove draft"
-                                    onClick={() =>
-                                      setDrafts((all) => all.filter((_, j) => j !== i))
-                                    }
+                                    onClick={() => {
+                                      setDrafts((all) => all.filter((_, j) => j !== i));
+                                      setBulkError(null);
+                                    }}
                                     className="-m-1 p-1 text-ink-500"
                                   >
                                     <X size={16} />
@@ -727,11 +757,6 @@ export default function AddSheet({
 
                 {/* --- Outside the scroll area, so they stay above the keyboard --- */}
                 <div className="shrink-0 border-t border-[var(--border-subtle)] px-5 py-2">
-                  {error && (
-                    <p role="alert" className="mb-2 text-[13px] font-medium text-negative-600">
-                      {error}
-                    </p>
-                  )}
                   <div className="flex gap-2">
                     <button
                       type="submit"
@@ -739,7 +764,7 @@ export default function AddSheet({
                       disabled={!ready}
                       className="h-11 flex-1 rounded-[var(--radius-button)] border border-heading text-[15px] font-semibold text-heading disabled:opacity-40"
                     >
-                      {saving ? "Saving…" : "Save"}
+                      Save
                     </button>
                     <button
                       type="button"
@@ -817,7 +842,7 @@ export default function AddSheet({
         </div>
       )}
 
-      {toast && (
+      {(toast || inFlight > 0) && (
         <div
           role="status"
           className="pointer-events-none fixed inset-x-0 bottom-28 z-40 flex justify-center px-4"
@@ -829,7 +854,7 @@ export default function AddSheet({
               boxShadow: "var(--shadow-float)",
             }}
           >
-            {toast}
+            {toast ?? "Saving…"}
           </span>
         </div>
       )}

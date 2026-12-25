@@ -164,6 +164,8 @@ search (shown directly when there are no favorites), one **From** / **To** butto
 remembers the wallet last used on this device (`ft_add_wallet`), an optional note, and
 **Save** or **Save + next** (keeps date and wallet). Choosing a category **derives the
 transaction type from its kind**: expense/saving/investment ask **From**, income asks **To**.
+**Save does not wait**: the sheet closes (or clears) at once, a "Saving…" pill shows until the
+server answers, and a failed entry is moved into Drafts with the reason and the sheet reopens.
 Trade and Forex are text links under the form. Due recurring entries sit in a collapsed
 **Drafts** row. Groups stay stored and managed on Categories, but the sheet no longer lists
 them. Transfers and withdrawals live in their own **Move sheet** (`components/MoveSheet.tsx`),
