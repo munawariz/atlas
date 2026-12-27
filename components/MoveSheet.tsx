@@ -1,9 +1,8 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import MoneyInput from "@/components/MoneyInput";
 import PillSwitcher from "@/components/PillSwitcher";
-import SubmitButton from "@/components/SubmitButton";
 import { X } from "@/components/icons";
 import { TYPE_ACCENT, amountFontSize, walletLabel } from "@/components/TxnFields";
 import { addTransaction, type AddState } from "@/app/(app)/actions";
@@ -17,11 +16,18 @@ import type { Category, TxnType, Wallet } from "@/lib/types";
  * - transfer:   wallet → wallet, with an optional admin fee booked as its own expense.
  * - withdrawal: saving/investment bucket → wallet ("Withdraw").
  *
- * Same skeleton as AddSheet: each answered step reveals the next, the amount comes last,
- * and a successful save toasts + refreshes the page underneath.
+ * Same skeleton as AddSheet: each answered step reveals the next, the amount comes last.
+ * Save closes the sheet at once and finishes in the background; a failed move is kept in
+ * a "Not saved" list here and the sheet reopens.
  */
 
-const INITIAL: AddState = {};
+const FAILED_KEY = "ft_move_failed";
+
+/** A move the server did not accept: the submitted form fields and why. */
+interface FailedMove {
+  fields: Record<string, string>;
+  reason: string;
+}
 
 const MOVE_TYPES: { value: TxnType; label: string }[] = [
   { value: "transfer", label: "Transfer" },
@@ -33,14 +39,14 @@ export default function MoveSheet({
   categories,
   open,
   onClose,
+  onReopen,
 }: {
   wallets: Wallet[];
   categories: Category[];
   open: boolean;
   onClose: () => void;
+  onReopen: () => void;
 }) {
-  const [state, formAction] = useActionState(addTransaction, INITIAL);
-
   const [type, setType] = useState<TxnType | null>(null);
   const [categoryId, setCategoryId] = useState<number | null>(null);
   const [sourceWalletId, setSourceWalletId] = useState<number | null>(null);
@@ -49,8 +55,14 @@ export default function MoveSheet({
   const [description, setDescription] = useState("");
   const [occurredOn, setOccurredOn] = useState(todayISO());
 
+  const [adminFee, setAdminFee] = useState<number | null>(null);
+  // Remounts the admin-fee input when its starting value changes.
+  const [feeKey, setFeeKey] = useState(0);
+
   const [toast, setToast] = useState<string | null>(null);
-  const lastNonce = useRef<number | undefined>(undefined);
+  const [inFlight, setInFlight] = useState(0);
+  const [failed, setFailed] = useState<FailedMove[]>([]);
+  const failedLoaded = useRef(false);
   const bodyRef = useRef<HTMLDivElement>(null);
 
   // Swipe between Transfer and Withdraw: a horizontal swipe anywhere on the sheet
@@ -67,7 +79,25 @@ export default function MoveSheet({
     setAmount("");
     setDescription("");
     setOccurredOn(todayISO());
+    setAdminFee(null);
+    setFeeKey((k) => k + 1);
   }, [open]);
+
+  // Failed moves survive a reload, like AddSheet's drafts.
+  useEffect(() => {
+    try {
+      const stored = JSON.parse(localStorage.getItem(FAILED_KEY) ?? "[]");
+      if (Array.isArray(stored)) setFailed((all) => [...stored, ...all]);
+    } catch {
+      // Unreadable storage only loses the list.
+    }
+    failedLoaded.current = true;
+  }, []);
+  useEffect(() => {
+    if (!failedLoaded.current) return;
+    if (failed.length) localStorage.setItem(FAILED_KEY, JSON.stringify(failed));
+    else localStorage.removeItem(FAILED_KEY);
+  }, [failed]);
 
   // The sheet owns the screen while open: lock the page scroll, close on Escape.
   useEffect(() => {
@@ -94,15 +124,6 @@ export default function MoveSheet({
     );
     return () => cancelAnimationFrame(raf);
   }, [open, type, categoryId, sourceWalletId, destWalletId]);
-
-  // Success: toast and close — the action's layout revalidate already re-rendered the page
-  // underneath in the same POST response.
-  useEffect(() => {
-    if (!state.ok || !state.nonce || state.nonce === lastNonce.current) return;
-    lastNonce.current = state.nonce;
-    setToast(state.savedLabel ?? "Saved");
-    onClose();
-  }, [state, onClose]);
 
   // The dismiss timer lives in its own effect, keyed only by the toast. Sharing the
   // success effect would let its cleanup (onClose gets a new identity when the parent
@@ -168,6 +189,70 @@ export default function MoveSheet({
   }
 
   const amountText = amount || "0";
+  const ready = detailsReady && /[1-9]/.test(amount) && occurredOn !== "";
+
+  function save(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!ready) return;
+    const fields: Record<string, string> = {};
+    new FormData(e.currentTarget).forEach((value, key) => {
+      fields[key] = String(value);
+    });
+    onClose();
+    setToast(null);
+    setInFlight((n) => n + 1);
+    void send(fields);
+  }
+
+  async function send(fields: Record<string, string>) {
+    const formData = new FormData();
+    for (const [key, value] of Object.entries(fields)) formData.set(key, value);
+    let result: AddState;
+    try {
+      result = await addTransaction({}, formData);
+    } catch {
+      result = { error: "Could not reach Atlas. Check History before saving it again." };
+    }
+    setInFlight((n) => n - 1);
+    if (result.ok) {
+      setToast(result.savedLabel ?? "Saved");
+      return;
+    }
+    setFailed((all) => [...all, { fields, reason: result.error ?? "Could not save that." }]);
+    setToast("Not saved. Open Move to retry.");
+    onReopen();
+  }
+
+  function describe({ fields }: FailedMove) {
+    const name = (list: { id: number; name: string }[], id: string) =>
+      list.find((item) => item.id === Number(id))?.name ?? "?";
+    const from =
+      fields.type === "withdrawal"
+        ? name(categories, fields.category_id)
+        : name(wallets, fields.source_wallet_id);
+    const label = MOVE_TYPES.find((t) => t.value === fields.type)?.label ?? "Move";
+    return `${label} Rp ${fields.amount} · ${from} → ${name(wallets, fields.dest_wallet_id)}`;
+  }
+
+  function discard(index: number) {
+    setFailed((all) => all.filter((_, i) => i !== index));
+  }
+
+  /** Puts a failed move back into the form, ready to be saved again. */
+  function restore(index: number) {
+    const { fields } = failed[index];
+    const id = (v: string | undefined) => (v ? Number(v) : null);
+    setType(fields.type as TxnType);
+    setCategoryId(id(fields.category_id));
+    setSourceWalletId(id(fields.source_wallet_id));
+    setDestWalletId(id(fields.dest_wallet_id));
+    setAmount(fields.amount);
+    setDescription(fields.description ?? "");
+    setOccurredOn(fields.occurred_on);
+    setAdminFee(Number((fields.admin_fee ?? "").replace(/\D/g, "")) || null);
+    setFeeKey((k) => k + 1);
+    discard(index);
+  }
 
   return (
     <>
@@ -186,7 +271,7 @@ export default function MoveSheet({
           />
 
           <form
-            action={formAction}
+            onSubmit={save}
             onTouchStart={onSheetTouchStart}
             onTouchEnd={onSheetTouchEnd}
             className="absolute inset-x-0 bottom-0 mx-auto flex min-h-[50dvh] max-h-[80dvh] max-w-md flex-col rounded-t-[var(--radius-card-lg)] bg-surface safe-bottom"
@@ -217,6 +302,33 @@ export default function MoveSheet({
             </div>
 
             <div ref={bodyRef} className="min-h-0 flex-1 overflow-y-auto px-5 pb-5">
+              {failed.map((item, index) => (
+                <div
+                  key={index}
+                  role="alert"
+                  className="mb-4 rounded-[var(--radius-input)] bg-negative-100 px-4 py-3 text-[13px] text-negative-600"
+                >
+                  <p className="font-semibold">Not saved: {describe(item)}</p>
+                  <p>{item.reason}</p>
+                  <div className="mt-2 flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => restore(index)}
+                      className="btn btn-sm btn-outline"
+                    >
+                      Edit and retry
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => discard(index)}
+                      className="btn btn-sm btn-ghost"
+                    >
+                      Discard
+                    </button>
+                  </div>
+                </div>
+              ))}
+
               {/* --- Step 1: transfer or withdraw. Borderless labels, one gliding
                      pill — and a sideways swipe anywhere flips between them. ---- */}
               <section className="mb-4">
@@ -308,6 +420,8 @@ export default function MoveSheet({
                         Admin fee
                       </label>
                       <MoneyInput
+                        key={feeKey}
+                        defaultValue={adminFee}
                         id="move-admin-fee"
                         name="admin_fee"
                         placeholder="Optional"
@@ -334,16 +448,9 @@ export default function MoveSheet({
                     />
                   </section>
 
-                  {state.error && (
-                    <p
-                      role="alert"
-                      className="mb-4 rounded-[var(--radius-input)] bg-negative-100 px-4 py-3 text-[14px] font-medium text-negative-600"
-                    >
-                      {state.error}
-                    </p>
-                  )}
-
-                  <SubmitButton pendingChildren="Saving…">Save</SubmitButton>
+                  <button type="submit" disabled={!ready} className="btn btn-primary w-full">
+                    Save
+                  </button>
                 </div>
               )}
 
@@ -368,7 +475,7 @@ export default function MoveSheet({
         </div>
       )}
 
-      {toast && (
+      {(toast || inFlight > 0) && (
         <div
           role="status"
           className="pointer-events-none fixed inset-x-0 bottom-28 z-40 flex justify-center px-4"
@@ -380,7 +487,7 @@ export default function MoveSheet({
               boxShadow: "var(--shadow-float)",
             }}
           >
-            {toast}
+            {toast ?? "Saving…"}
           </span>
         </div>
       )}

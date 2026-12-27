@@ -313,8 +313,8 @@ export async function gotPaid(
   const month = monthDate(formData.get("period_month"));
   if (!loanId || !month) return { error: "Nothing to collect." };
 
-  const amount = digits(formData.get("amount"));
-  if (amount <= 0) return { error: "Enter an amount." };
+  // 0 or blank means "what this month is still short", worked out below.
+  const typed = digits(formData.get("amount"));
   const walletId = optInt(formData.get("wallet_id"));
   if (!walletId) return { error: "Choose which wallet received it." };
   const occurredOn = dateISO(formData.get("occurred_on"));
@@ -336,6 +336,8 @@ export async function gotPaid(
     .maybeSingle();
   if (!slot) return { error: "That month is no longer scheduled." };
   const already = Number(slot.amount ?? (slot.paid ? loan.installment : 0));
+  const amount = typed || Math.max(0, loan.installment - already);
+  if (amount <= 0) return { error: "Enter an amount." };
 
   const { data: created } = await sb
     .from("transactions")

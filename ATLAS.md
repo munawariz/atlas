@@ -164,6 +164,8 @@ search (shown directly when there are no favorites), one **From** / **To** butto
 remembers the wallet last used on this device (`ft_add_wallet`), an optional note, and
 **Save** or **Save + next** (keeps date and wallet). Choosing a category **derives the
 transaction type from its kind**: expense/saving/investment ask **From**, income asks **To**.
+**Move sheet saves the same way**: it closes at once; a failed transfer/withdrawal is kept in a "Not saved" list (localStorage `ft_move_failed`) and the sheet reopens. In "Got paid", an amount of 0 or blank records what the month is still short.
+
 **Save does not wait**: the sheet closes (or clears) at once, a "Saving…" pill shows until the
 server answers, and a failed entry is moved into Drafts with the reason and the sheet reopens.
 Trade and Forex are text links under the form. Due recurring entries sit in a collapsed

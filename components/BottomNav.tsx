@@ -194,6 +194,7 @@ export default function BottomNav({
             categories={categories}
             open={moveOpen}
             onClose={() => setMoveOpen(false)}
+            onReopen={() => setMoveOpen(true)}
           />
         </>
       )}

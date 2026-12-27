@@ -3,7 +3,7 @@
 import { useActionState, useEffect } from "react";
 import MoneyInput from "@/components/MoneyInput";
 import SubmitButton from "@/components/SubmitButton";
-import { formatMonth, todayISO } from "@/lib/format";
+import { formatMonth, formatRupiah, todayISO } from "@/lib/format";
 import { slotCollected } from "@/lib/loans";
 import type { Loan, LoanPayment, Wallet } from "@/lib/types";
 import { gotPaid, type LoanState } from "./actions";
@@ -26,6 +26,8 @@ export default function GotPaidForm({
 }) {
   const [state, formAction] = useActionState(gotPaid, EMPTY);
 
+  const owed = Math.max(0, loan.installment - slotCollected(loan.installment, slot));
+
   useEffect(() => {
     if (state.ok) onSaved();
   }, [state.nonce]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -47,10 +49,13 @@ export default function GotPaidForm({
         <MoneyInput
           name="amount"
           ariaLabel="Amount received"
-          defaultValue={
-            plan ? Math.max(0, loan.installment - slotCollected(loan.installment, slot)) : null
-          }
+          defaultValue={plan ? owed : null}
         />
+        {owed > 0 && (
+          <span className="mt-1.5 block text-[12px] text-ink-500">
+            0 or blank records {formatRupiah(owed)}, what is still owed.
+          </span>
+        )}
       </label>
 
       <label className="block">
