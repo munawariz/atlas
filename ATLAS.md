@@ -173,6 +173,17 @@ Trade and Forex are text links under the form. Due recurring entries sit in a co
 them. Transfers and withdrawals live in their own **Move sheet** (`components/MoveSheet.tsx`),
 opened from the tab bar's fourth slot (which replaced Budget; Budgets is reached via More).
 
+**Editing works like Add** (`components/EditSheet.tsx`, shared parts in `components/sheetParts.tsx`).
+History, Charts (an opened category) and Cards (recent activity) call `openEdit()` from
+`lib/editStore.ts`; the one sheet lives in the app layout (`components/EditHost.tsx`). Same order
+as Add, a fixed height, **Delete** and **Save** pinned above the keyboard, and the type behind a
+"Expense ▾" button by the title (transfer/withdrawal ask to continue; the wallet is kept, the
+category only if valid for the new type). Save is off until something changed. Save and Delete
+close at once; the row changes through an override in the store until the server catches up, and
+a failure restores it and reopens the sheet with the typed values. A row leaving the month or
+filters gets a "Moved to <Month>" toast with **View**. Forex and adjustment rows still open
+`/history/[id]`. Pickers are siblings of the sheet: its entrance transform would trap them inside.
+
 ### 3.2 Wallets vs buckets
 
 - **Wallets** hold real cash (Cash, Bank, E-Wallet, Broker). Their sum is **net worth**.
@@ -1535,7 +1546,7 @@ only); and two actions, **Match to bank** and **Interest or fee** (dated on the 
 pre-noting the app's estimate). Everything else sits in a closed **Details** fold: the last
 bill / since-the-bill cells, the bill itself (balance, minimum, paid, left to clear, fees), the
 installments the bank adds on top (read-only), advice and the minimum-only payoff projection,
-past bills, recent activity (rows link to `/history/[id]`) and the card's terms with "stop
+past bills, recent activity (rows open the edit sheet, §3.1b) and the card's terms with "stop
 tracking as a card" (removes only the terms). "Add a card" is a page-level button (creates the
 wallet, or adopts an existing one). A collapsible "How are fees calculated?" explains the minimum.
 

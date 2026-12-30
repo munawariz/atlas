@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { applyOverride, openEdit, settle, useOverrides } from "@/lib/editStore";
 import { formatDateShort, formatRupiahShort, monthName, monthNameShort } from "@/lib/format";
 import type { CategoryReview } from "@/lib/review";
+import type { Transaction } from "@/lib/types";
 
 const monthNumber = (month: string) => Number(month.slice(5, 7));
 const BAR_HEIGHT = 64;
@@ -14,12 +16,19 @@ export default function CategoryDetail({
   monthly,
   biggest,
   period,
+  rows,
+  forexTxnIds,
 }: {
   name: string;
   monthly: CategoryReview["monthly"];
   biggest: CategoryReview["biggest"];
   period: string;
+  /** The full rows behind the listed transactions. */
+  rows: Transaction[];
+  forexTxnIds: number[];
 }) {
+  const overrides = useOverrides();
+  useEffect(() => settle(rows), [rows]);
   const [selected, setSelected] = useState<string | null>(null);
   const month = monthly.find((m) => m.month === selected);
   const scale = BAR_HEIGHT / Math.max(1, ...monthly.map((m) => m.amount));
@@ -70,19 +79,35 @@ export default function CategoryDetail({
           <p className="py-3 text-[13px] text-ink-500">{month ? "Nothing this month" : "Nothing in this range"}</p>
         ) : (
           <ul>
-            {list.map((t) => (
-              <li key={t.id}>
-                <Link
-                  href={`/history/${t.id}`}
-                  className="flex min-h-11 items-center gap-3 text-[13px] text-ink-800 no-underline"
-                >
+            {list.map((t) => {
+              const row = rows.find((r) => r.id === t.id);
+              const txn = row ? applyOverride(row, overrides) : undefined;
+              if (txn === null) return null;
+              const itemClass =
+                "flex min-h-11 w-full items-center gap-3 text-left text-[13px] text-ink-800 no-underline";
+              const body = (
+                <>
                   <span className="min-w-0 flex-1 truncate">
-                    {formatDateShort(t.date)} · {t.description || name}
+                    {formatDateShort(txn?.occurred_on ?? t.date)} ·{" "}
+                    {(txn ? txn.description : t.description) || name}
                   </span>
-                  <span className="font-bold tabular-nums">{formatRupiahShort(t.amount)}</span>
-                </Link>
-              </li>
-            ))}
+                  <span className="font-bold tabular-nums">{formatRupiahShort(txn?.amount ?? t.amount)}</span>
+                </>
+              );
+              return (
+                <li key={t.id}>
+                  {txn && !forexTxnIds.includes(t.id) ? (
+                    <button type="button" onClick={() => openEdit(txn)} aria-haspopup="dialog" className={itemClass}>
+                      {body}
+                    </button>
+                  ) : (
+                    <Link href={`/history/${t.id}`} className={itemClass}>
+                      {body}
+                    </Link>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         )}
       </div>

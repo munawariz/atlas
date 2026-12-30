@@ -494,6 +494,20 @@ details[open]:not(.is-closing) > summary .chevron {
   }
 }
 
+/* The edit sheet's way out. */
+@keyframes sink {
+  to {
+    opacity: 0;
+    transform: translate3d(0, 40px, 0);
+  }
+}
+
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
 @keyframes pop {
   from {
     opacity: 0;

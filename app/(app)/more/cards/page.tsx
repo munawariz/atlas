@@ -33,7 +33,9 @@ import {
   type PayPreset,
 } from "./CardForms";
 import { MatchCardSheet } from "./MatchCardForm";
+import CardActivity from "./CardActivity";
 import { removeCreditCard } from "./actions";
+import { getForexLinkedTxnIds } from "@/lib/forex";
 
 export const dynamic = "force-dynamic";
 
@@ -83,6 +85,7 @@ export default async function CreditCardsPage() {
       getPaylaterItems(),
       getPaylaterPayments(),
     ]);
+  const forexTxnIds = await getForexLinkedTxnIds();
 
   const walletById = new Map(wallets.map((w) => [w.id, w]));
   const catById = new Map(categories.map((c) => [c.id, c]));
@@ -160,6 +163,7 @@ export default async function CreditCardsPage() {
             providers={providerOptions}
             catById={catById}
             walletById={walletById}
+            forexTxnIds={forexTxnIds}
             installments={billInstallments(book.card, book.bill)}
           />
         ))
@@ -180,6 +184,7 @@ function CardSection({
   providers,
   catById,
   walletById,
+  forexTxnIds,
   installments,
 }: {
   book: CardBook;
@@ -189,6 +194,7 @@ function CardSection({
   providers: { id: number; name: string }[];
   catById: Map<number, Category>;
   walletById: Map<number, Wallet>;
+  forexTxnIds: number[];
   installments: { total: number; count: number; paid: number } | null;
 }) {
   const { card, bill } = book;
@@ -466,40 +472,13 @@ function CardSection({
               <ChevronRight size={18} />
             </span>
           </summary>
-          <div className="border-t border-[var(--border-subtle)]">
-            {book.recent.map((txn, i) => {
-              const paysDown = txn.dest_wallet_id === card.wallet_id;
-              const category = txn.category_id != null ? catById.get(txn.category_id)?.name : null;
-              const from =
-                txn.type === "transfer" && paysDown && txn.source_wallet_id != null
-                  ? walletById.get(txn.source_wallet_id)?.name
-                  : null;
-              return (
-                <Link
-                  key={txn.id}
-                  href={`/history/${txn.id}`}
-                  className={`flex items-center gap-2 px-4 py-2.5 no-underline ${i > 0 ? "border-t border-[var(--border-subtle)]" : ""}`}
-                >
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[14px] font-medium text-ink-900">
-                      {txn.description || category || (paysDown ? "Payment" : "Charge")}
-                    </span>
-                    <span className="block text-[12px] text-ink-500">
-                      {formatDateShort(txn.occurred_on)}
-                      {category && txn.description ? ` · ${category}` : ""}
-                      {from ? ` · from ${from}` : ""}
-                    </span>
-                  </span>
-                  <span
-                    className={`shrink-0 text-[14px] font-semibold tabular-nums ${paysDown ? "text-positive-600" : "text-ink-900"}`}
-                  >
-                    {paysDown ? "−" : ""}
-                    {formatRupiah(txn.amount)}
-                  </span>
-                </Link>
-              );
-            })}
-          </div>
+          <CardActivity
+            rows={book.recent}
+            cardWalletId={card.wallet_id}
+            categories={[...catById.values()]}
+            wallets={[...walletById.values()]}
+            forexTxnIds={forexTxnIds}
+          />
         </details>
       )}
 

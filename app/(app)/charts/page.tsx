@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ChevronDown, ChevronLeft, ChevronRight } from "@/components/icons";
 import { getReviewInput } from "@/lib/reviewData";
+import { getForexLinkedTxnIds } from "@/lib/forex";
 import CategoryDetail from "./CategoryDetail";
 import {
   addMonths,
@@ -10,6 +11,7 @@ import {
   semesterOf,
   type CategoryReview,
   type Review,
+  type ReviewInput,
 } from "@/lib/review";
 import {
   formatMonth,
@@ -98,13 +100,20 @@ function CategoryRow({
   category,
   versus,
   period,
+  txns,
+  forexTxnIds,
 }: {
   category: CategoryReview;
   versus: string;
   /** Title of the list shown when no month is selected. */
   period: string;
+  txns: ReviewInput["txns"];
+  forexTxnIds: number[];
 }) {
   const { delta, budget } = category;
+  const listed = new Set(
+    [category, ...category.monthly].flatMap((m) => m.biggest.map((t) => t.id))
+  );
   return (
     <details className="group/row border-t first:border-t-0" style={HAIRLINE}>
       <summary className="flex min-h-12 cursor-pointer list-none flex-col justify-center gap-1 py-2.5 [&::-webkit-details-marker]:hidden">
@@ -150,6 +159,8 @@ function CategoryRow({
         monthly={category.monthly}
         biggest={category.biggest}
         period={period}
+        rows={txns.filter((t) => listed.has(t.id))}
+        forexTxnIds={forexTxnIds}
       />
     </details>
   );
@@ -224,7 +235,11 @@ export default async function ReviewPage({
 }: {
   searchParams: Promise<{ from?: string; to?: string }>;
 }) {
-  const [params, input] = await Promise.all([searchParams, getReviewInput()]);
+  const [params, input, forexTxnIds] = await Promise.all([
+    searchParams,
+    getReviewInput(),
+    getForexLinkedTxnIds(),
+  ]);
   const current = semesterOf(monthOf(input.today));
   const asked = (value: string | undefined, fallback: string) =>
     value && MONTH_PARAM.test(value) ? `${value}-01` : fallback;
@@ -407,7 +422,7 @@ export default async function ReviewPage({
 
         <div className="mt-2">
           {everyday.categories.slice(0, TOP).map((c) => (
-            <CategoryRow key={c.id ?? "none"} category={c} versus={versus} period={period} />
+            <CategoryRow key={c.id ?? "none"} category={c} versus={versus} period={period} txns={input.txns} forexTxnIds={forexTxnIds} />
           ))}
         </div>
         {everyday.categories.length === 0 && (
@@ -421,7 +436,7 @@ export default async function ReviewPage({
               <ChevronDown size={16} className="group-open/all:rotate-180" />
             </summary>
             {everyday.categories.slice(TOP).map((c) => (
-              <CategoryRow key={c.id ?? "none"} category={c} versus={versus} period={period} />
+              <CategoryRow key={c.id ?? "none"} category={c} versus={versus} period={period} txns={input.txns} forexTxnIds={forexTxnIds} />
             ))}
           </details>
         )}
@@ -436,7 +451,7 @@ export default async function ReviewPage({
           </summary>
           <div className="border-t" style={HAIRLINE}>
             {review.rest.map((c) => (
-              <CategoryRow key={c.id ?? "none"} category={c} versus={versus} period={period} />
+              <CategoryRow key={c.id ?? "none"} category={c} versus={versus} period={period} txns={input.txns} forexTxnIds={forexTxnIds} />
             ))}
           </div>
         </details>

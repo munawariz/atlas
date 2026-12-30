@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import BottomNav from "@/components/BottomNav";
+import EditHost from "@/components/EditHost";
 import DetailsMotion from "@/components/DetailsMotion";
 import PrivacyToggle from "@/components/PrivacyToggle";
 import RouteProgress from "@/components/RouteProgress";
@@ -19,10 +20,10 @@ import { getSettings, mappedWalletId } from "@/lib/settings";
 // them here — behind Suspense — rather than in the layout body keeps the shell synchronous:
 // header, nav and the page skeleton stream immediately instead of waiting on its queries.
 async function NavWithOptions() {
-  const [wallets, categories, recurring, settings, etf, bond, crypto, forex] =
+  const [allWallets, allCategories, recurring, settings, etf, bond, crypto, forex] =
     await Promise.all([
-      getWallets(),
-      getCategories(),
+      getWallets(true),
+      getCategories(true),
       getRecurringEntries(),
       getSettings(),
       getEtfAddOptions(),
@@ -31,19 +32,25 @@ async function NavWithOptions() {
       getForexAddOptions(),
     ]);
 
+  const wallets = allWallets.filter((w) => !w.archived);
+  const categories = allCategories.filter((c) => !c.archived);
+
   return (
-    <BottomNav
-      wallets={wallets}
-      categories={categories}
-      recurring={recurring}
-      stockWalletId={mappedWalletId(settings, wallets, "wallet_stock")}
-      etf={etf}
-      bondWalletId={mappedWalletId(settings, wallets, "wallet_bond")}
-      bond={bond}
-      cryptoWalletId={mappedWalletId(settings, wallets, "wallet_crypto")}
-      crypto={crypto}
-      forex={forex}
-    />
+    <>
+      <EditHost wallets={allWallets} categories={allCategories} />
+      <BottomNav
+        wallets={wallets}
+        categories={categories}
+        recurring={recurring}
+        stockWalletId={mappedWalletId(settings, wallets, "wallet_stock")}
+        etf={etf}
+        bondWalletId={mappedWalletId(settings, wallets, "wallet_bond")}
+        bond={bond}
+        cryptoWalletId={mappedWalletId(settings, wallets, "wallet_crypto")}
+        crypto={crypto}
+        forex={forex}
+      />
+    </>
   );
 }
 

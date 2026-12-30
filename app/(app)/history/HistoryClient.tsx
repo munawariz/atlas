@@ -2,14 +2,20 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import EditSheet from "@/components/EditSheet";
+import {
+  CLEAR_FILTERS_EVENT,
+  HISTORY_FILTERS_KEY,
+  applyOverride,
+  openEdit,
+  registerViewCheck,
+  settle,
+  useOverrides,
+} from "@/lib/editStore";
 import { formatDateShort, formatNumber, formatRupiah } from "@/lib/format";
 import { isAdjustment } from "@/lib/adjustment";
 import { TXN_TYPES, type Category, type Transaction, type TxnType, type Wallet } from "@/lib/types";
 import { Search, X, Check } from "@/components/icons";
 import { bulkUpdateTransactions } from "./actions";
-
-const FILTERS_KEY = "ft_history_filters";
 
 /** Sign prefix + colour per type. Money in is positive-500; money out stays near-black. */
 const TYPE_STYLE: Record<TxnType, { prefix: string; className: string }> = {
@@ -45,8 +51,34 @@ interface Filters {
 
 const EMPTY_FILTERS: Filters = { query: "", type: "", categoryId: "" };
 
+/** One lowercase haystack per row: note, category, both wallets, amount raw and formatted. */
+function searchText(
+  txn: Transaction,
+  catById: Map<number, Category>,
+  walletById: Map<number, Wallet>
+): string {
+  return [
+    txn.description ?? "",
+    txn.category_id != null ? catById.get(txn.category_id)?.name ?? "" : "",
+    txn.source_wallet_id != null ? walletById.get(txn.source_wallet_id)?.name ?? "" : "",
+    txn.dest_wallet_id != null ? walletById.get(txn.dest_wallet_id)?.name ?? "" : "",
+    String(txn.amount),
+    formatNumber(txn.amount),
+    txn.type,
+  ]
+    .join(" ")
+    .toLowerCase();
+}
+
+function passes(txn: Transaction, filters: Filters, text: string): boolean {
+  const query = filters.query.trim().toLowerCase();
+  if (filters.type && txn.type !== filters.type) return false;
+  if (filters.categoryId && txn.category_id !== parseInt(filters.categoryId, 10)) return false;
+  return !query || text.includes(query);
+}
+
 export default function HistoryClient({
-  transactions,
+  transactions: serverRows,
   categories,
   wallets,
   monthKey,
@@ -62,7 +94,20 @@ export default function HistoryClient({
   const [hydrated, setHydrated] = useState(false);
   const [selectMode, setSelectMode] = useState(false);
   const [selected, setSelected] = useState<Set<number>>(new Set());
-  const [editing, setEditing] = useState<Transaction | null>(null);
+
+  // Rows as they will be once any save in flight lands; one moved to another month is gone.
+  const overrides = useOverrides();
+  useEffect(() => settle(serverRows), [serverRows]);
+  const transactions = useMemo(
+    () =>
+      serverRows
+        .map((row) => applyOverride(row, overrides))
+        .filter(
+          (row): row is Transaction =>
+            row !== null && row.occurred_on.slice(0, 7) === monthKey.slice(0, 7)
+        ),
+    [serverRows, overrides, monthKey]
+  );
 
   const forexIds = useMemo(() => new Set(forexTxnIds), [forexTxnIds]);
 
@@ -84,7 +129,7 @@ export default function HistoryClient({
       return;
     }
     try {
-      const raw = sessionStorage.getItem(FILTERS_KEY);
+      const raw = sessionStorage.getItem(HISTORY_FILTERS_KEY);
       if (raw) setFilters({ ...EMPTY_FILTERS, ...JSON.parse(raw) });
     } catch {
       // Ignore corrupt state and start clean.
@@ -96,36 +141,33 @@ export default function HistoryClient({
   useEffect(() => {
     if (!hydrated) return;
     try {
-      sessionStorage.setItem(FILTERS_KEY, JSON.stringify(filters));
+      sessionStorage.setItem(HISTORY_FILTERS_KEY, JSON.stringify(filters));
     } catch {
       // Non-fatal.
     }
   }, [filters, hydrated]);
 
-  /**
-   * One lowercase haystack per row — note, category, both wallets, and the amount both raw
-   * and formatted. Typing then costs a single substring check instead of re-deriving names.
-   */
-  const searchIndex = useMemo(() => {
-    const index = new Map<number, string>();
-    for (const txn of transactions) {
-      const parts = [
-        txn.description ?? "",
-        txn.category_id != null ? catById.get(txn.category_id)?.name ?? "" : "",
-        txn.source_wallet_id != null
-          ? walletById.get(txn.source_wallet_id)?.name ?? ""
-          : "",
-        txn.dest_wallet_id != null
-          ? walletById.get(txn.dest_wallet_id)?.name ?? ""
-          : "",
-        String(txn.amount),
-        formatNumber(txn.amount),
-        txn.type,
-      ];
-      index.set(txn.id, parts.join(" ").toLowerCase());
-    }
-    return index;
-  }, [transactions, catById, walletById]);
+  useEffect(() => {
+    const clear = () => setFilters(EMPTY_FILTERS);
+    window.addEventListener(CLEAR_FILTERS_EVENT, clear);
+    return () => window.removeEventListener(CLEAR_FILTERS_EVENT, clear);
+  }, []);
+
+  useEffect(
+    () =>
+      registerViewCheck(
+        (txn) =>
+          txn.occurred_on.slice(0, 7) === monthKey.slice(0, 7) &&
+          passes(txn, filters, searchText(txn, catById, walletById))
+      ),
+    [filters, monthKey, catById, walletById]
+  );
+
+  // Built once, so typing costs a substring check per row.
+  const searchIndex = useMemo(
+    () => new Map(transactions.map((t) => [t.id, searchText(t, catById, walletById)])),
+    [transactions, catById, walletById]
+  );
 
   /**
    * Category options are the categories present THIS month, plus whatever is currently
@@ -144,16 +186,8 @@ export default function HistoryClient({
   }, [transactions, filters.categoryId, catById]);
 
   const visible = useMemo(() => {
-    const query = filters.query.trim().toLowerCase();
-    const categoryId = filters.categoryId ? parseInt(filters.categoryId, 10) : null;
-
     return transactions
-      .filter((txn) => {
-        if (filters.type && txn.type !== filters.type) return false;
-        if (categoryId && txn.category_id !== categoryId) return false;
-        if (query && !(searchIndex.get(txn.id) ?? "").includes(query)) return false;
-        return true;
-      })
+      .filter((txn) => passes(txn, filters, searchIndex.get(txn.id) ?? ""))
       .sort((a, b) =>
         a.occurred_on === b.occurred_on
           ? b.id - a.id
@@ -397,7 +431,7 @@ export default function HistoryClient({
                     <button
                       key={txn.id}
                       type="button"
-                      onClick={() => setEditing(txn)}
+                      onClick={() => openEdit(txn)}
                       aria-haspopup="dialog"
                       className={rowClass}
                     >
@@ -410,13 +444,6 @@ export default function HistoryClient({
           ))}
         </div>
       )}
-
-      <EditSheet
-        transaction={editing}
-        wallets={wallets}
-        categories={categories}
-        onClose={() => setEditing(null)}
-      />
 
       {/* Keeps the month in the URL available to the edit page's redirect. */}
       <input type="hidden" value={monthKey} readOnly />
