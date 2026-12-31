@@ -1322,9 +1322,16 @@ included, so old rows still resolve names). `HistoryClient` does **all filtering
 - Per-type sign/color prefixes: expense `−` clay, income `+` jade, saving/investment `→`,
   withdrawal `←` sky, transfer neutral. Meta line differs per type
   (`transfer: "From → To"`, `withdrawal: "Bucket → Wallet"`, etc.).
-- **Bulk select mode**: select many rows **of a single type**, then set source wallet / dest wallet
-  / category / date in one `bulkUpdateTransactions` call. Only the fields meaningful for that type
-  are offered.
+- **Bulk select mode** ("Select", "Done", or long-press a row): rows of any type, plus "Select
+  day" on each day header. Forex legs and balance adjustments can't be selected. `BulkBar` covers
+  the tab bar (`html[data-selecting] nav`) with count, total and Date | Wallet | Category | Delete;
+  each opens a `PickerSheet`. Wallet writes the slot each row already uses (off if a transfer is
+  selected); Category needs one type. Date, wallet and category changes toast with Undo (6s);
+  delete asks first and has no Undo.
+- Writes: `bulkPatchTransactions` (one patch per row) and `bulkDeleteTransactions`. Rows sharing
+  a patch are one UPDATE (atomic). Differing patches (previous/next day, mixed wallet slots, undo)
+  are several UPDATEs with a best-effort restore on failure: `id` is `generated always`, so an
+  upsert can't do it, and a truly atomic version would need an RPC (a migration).
 
 `/history/[id]` — loads the transaction *and* checks `getForexTxnByTxnId`. If it's a forex-booked
 row, render `ForexEditForm` (edit direction/currency/wallet/IDR/units/date — the action fully

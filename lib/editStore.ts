@@ -84,6 +84,29 @@ export function registerEditHost(open: (txn: Transaction) => void) {
   };
 }
 
+// --- The toast ---------------------------------------------------------------
+
+export interface Toast {
+  text: string;
+  /** YYYY-MM-01 a row moved to, for "View". */
+  month?: string;
+  undo?: () => void;
+}
+
+let toastHost: ((toast: Toast) => void) | null = null;
+
+/** Shown by the layout's one toast, so it survives the page that asked for it. */
+export function showToast(toast: Toast) {
+  toastHost?.(toast);
+}
+
+export function registerToastHost(show: (toast: Toast) => void) {
+  toastHost = show;
+  return () => {
+    toastHost = null;
+  };
+}
+
 // --- What the page underneath is showing -------------------------------------
 
 type ViewCheck = (txn: Transaction) => boolean;

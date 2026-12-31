@@ -10,8 +10,10 @@ import {
   getOverride,
   leavesView,
   registerEditHost,
+  registerToastHost,
   setOverride,
   type Override,
+  type Toast,
 } from "@/lib/editStore";
 import { monthName, todayISO } from "@/lib/format";
 import type { Category, Transaction, Wallet } from "@/lib/types";
@@ -27,12 +29,6 @@ interface Session {
   initial: Transaction;
   error?: string;
   closing?: boolean;
-}
-
-interface Toast {
-  text: string;
-  /** YYYY-MM-01 the row moved to, for "View". */
-  month?: string;
 }
 
 const EXIT_MS = 200;
@@ -97,11 +93,16 @@ export default function EditHost({
     setTimeout(() => setSession((s) => (s?.closing ? null : s)), EXIT_MS);
   }, []);
 
-  function showToast(next: Toast) {
+  const showToast = useCallback((next: Toast) => {
     setToast(next);
     clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => setToast(null), next.month ? 5000 : 1600);
-  }
+    toastTimer.current = setTimeout(
+      () => setToast(null),
+      next.undo ? 6000 : next.month ? 5000 : 1600
+    );
+  }, []);
+
+  useEffect(() => registerToastHost(showToast), [showToast]);
 
   /** `after` is null for a delete. */
   async function write(original: Transaction, typed: Transaction, after: Transaction | null) {
@@ -182,6 +183,19 @@ export default function EditHost({
                 className="pointer-events-auto -my-2.5 py-2.5 font-bold text-lime-500 underline"
               >
                 View
+              </button>
+            )}
+            {toast?.undo && (
+              <button
+                type="button"
+                onClick={() => {
+                  const undo = toast.undo;
+                  setToast(null);
+                  undo?.();
+                }}
+                className="pointer-events-auto -my-2.5 py-2.5 font-bold text-lime-500 underline"
+              >
+                Undo
               </button>
             )}
           </span>

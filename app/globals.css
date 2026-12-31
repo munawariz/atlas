@@ -684,3 +684,8 @@ details[open]:not(.is-closing) > summary .chevron {
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
+/* History bulk select: its action bar stands in for the tab bar. */
+html[data-selecting] nav {
+  visibility: hidden;
+}

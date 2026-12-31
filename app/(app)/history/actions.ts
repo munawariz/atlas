@@ -3,9 +3,11 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { supabaseServer } from "@/lib/supabaseServer";
-import { parseTransactionForm, optInt } from "@/lib/txnForm";
+import { parseTransactionForm } from "@/lib/txnForm";
 import { monthKeyOf } from "@/lib/data";
-import type { TxnType } from "@/lib/types";
+import { getForexLinkedTxnIds } from "@/lib/forex";
+import { isAdjustment } from "@/lib/adjustment";
+import type { Transaction, TxnType } from "@/lib/types";
 
 /**
  * Revalidate every page a ledger row feeds. The layout-wide entry covers whatever page a
@@ -107,44 +109,115 @@ export async function deleteTransactionSheet(
   return { ok: true, nonce: Date.now(), savedLabel: "Deleted" };
 }
 
+/** What a bulk action may change on one row. */
+export interface BulkChange {
+  id: number;
+  patch: Partial<
+    Pick<Transaction, "occurred_on" | "category_id" | "source_wallet_id" | "dest_wallet_id">
+  >;
+}
+
+export interface BulkResult {
+  error?: string;
+}
+
+const SOURCE_TYPES: TxnType[] = ["expense", "saving", "investment", "transfer"];
+const DEST_TYPES: TxnType[] = ["income", "withdrawal", "transfer"];
+const PATCH_KEYS = ["occurred_on", "category_id", "source_wallet_id", "dest_wallet_id"] as const;
+
+/** The rows a bulk action may touch, read fresh. Refuses the whole action if any one may not. */
+async function bulkRows(ids: number[]): Promise<{ rows?: Transaction[]; error?: string }> {
+  const sb = supabaseServer();
+  const [{ data, error }, forexIds] = await Promise.all([
+    sb.from("transactions").select("*").in("id", ids),
+    getForexLinkedTxnIds(),
+  ]);
+  if (error) return { error: error.message };
+  const rows = (data ?? []) as Transaction[];
+  if (rows.length !== ids.length) {
+    return { error: "Some entries no longer exist. Reload and try again." };
+  }
+  const forex = new Set(forexIds);
+  if (rows.some((r) => forex.has(r.id) || isAdjustment(r))) {
+    return { error: "Forex and balance matches are edited one at a time." };
+  }
+  return { rows };
+}
+
+/** A column the row's type does not use must stay null (the balance rule relies on it). */
+function fits(row: Transaction, patch: BulkChange["patch"]): boolean {
+  if (patch.occurred_on !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(patch.occurred_on)) {
+    return false;
+  }
+  if (patch.source_wallet_id != null && !SOURCE_TYPES.includes(row.type)) return false;
+  if (patch.dest_wallet_id != null && !DEST_TYPES.includes(row.type)) return false;
+  if (patch.category_id != null && row.type === "transfer") return false;
+  return true;
+}
+
 /**
- * Apply one set of field changes to many rows at once.
- *
- * The client only offers fields that are meaningful for the selected type, and only allows a
- * selection of a SINGLE type — so this never has to reason about mixed-type normalization.
- * Blank fields are left untouched rather than nulled.
+ * Change many rows. Rows getting the same values share one UPDATE, which is atomic. When rows
+ * need different values (shift by a day, mixed wallet slots, undo) there is one UPDATE per set
+ * of values and no database transaction around them, so a failure puts the finished ones back.
  */
-export async function bulkUpdateTransactions(formData: FormData): Promise<void> {
-  const ids = String(formData.get("ids") ?? "")
-    .split(",")
-    .map((v) => parseInt(v, 10))
-    .filter((n) => Number.isFinite(n) && n > 0);
-  if (ids.length === 0) return;
+export async function bulkPatchTransactions(changes: BulkChange[]): Promise<BulkResult> {
+  if (changes.length === 0) return {};
+  const { rows, error } = await bulkRows(changes.map((c) => c.id));
+  if (!rows) return { error };
+  const byId = new Map(rows.map((r) => [r.id, r]));
 
-  const type = String(formData.get("type") ?? "") as TxnType;
-  const patch: Record<string, unknown> = {};
-
-  const sourceWalletId = optInt(formData.get("source_wallet_id"));
-  const destWalletId = optInt(formData.get("dest_wallet_id"));
-  const categoryId = optInt(formData.get("category_id"));
-  const occurredOn = String(formData.get("occurred_on") ?? "").trim();
-
-  // Only assign columns the type actually uses, so a bulk edit can never write a wallet into
-  // a slot the balance rule expects to be null.
-  if (sourceWalletId && (type === "expense" || type === "saving" || type === "investment" || type === "transfer")) {
-    patch.source_wallet_id = sourceWalletId;
+  const groups = new Map<string, { patch: BulkChange["patch"]; ids: number[] }>();
+  for (const { id, patch } of changes) {
+    const clean = Object.fromEntries(
+      PATCH_KEYS.filter((k) => patch[k] !== undefined).map((k) => [k, patch[k]])
+    ) as BulkChange["patch"];
+    if (!fits(byId.get(id)!, clean)) return { error: "That change does not fit every entry." };
+    const key = JSON.stringify(clean);
+    const group = groups.get(key);
+    if (group) group.ids.push(id);
+    else groups.set(key, { patch: clean, ids: [id] });
   }
-  if (destWalletId && (type === "income" || type === "withdrawal" || type === "transfer")) {
-    patch.dest_wallet_id = destWalletId;
-  }
-  if (categoryId && type !== "transfer") patch.category_id = categoryId;
-  if (/^\d{4}-\d{2}-\d{2}$/.test(occurredOn)) patch.occurred_on = occurredOn;
-
-  if (Object.keys(patch).length === 0) return;
 
   const sb = supabaseServer();
-  const { error } = await sb.from("transactions").update(patch).in("id", ids);
-  if (error) throw new Error(error.message);
+  const done: number[] = [];
+  for (const { patch, ids } of groups.values()) {
+    const { error: updateError } = await sb.from("transactions").update(patch).in("id", ids);
+    if (!updateError) {
+      done.push(...ids);
+      continue;
+    }
+
+    let restored = true;
+    for (const id of done) {
+      const row = byId.get(id)!;
+      const { error: undoError } = await sb
+        .from("transactions")
+        .update(Object.fromEntries(PATCH_KEYS.map((k) => [k, row[k]])))
+        .eq("id", id);
+      if (undoError) restored = false;
+    }
+    revalidateLedger();
+    return {
+      error: restored
+        ? `${updateError.message} Nothing was changed.`
+        : `${updateError.message} Some entries may have changed, check them.`,
+    };
+  }
 
   revalidateLedger();
+  return {};
+}
+
+/** One DELETE, so it removes every row or none. */
+export async function bulkDeleteTransactions(ids: number[]): Promise<BulkResult> {
+  if (ids.length === 0) return {};
+  const { rows, error } = await bulkRows(ids);
+  if (!rows) return { error };
+
+  const sb = supabaseServer();
+  const { error: deleteError } = await sb.from("transactions").delete().in("id", ids);
+  if (deleteError) return { error: deleteError.message };
+
+  revalidateLedger();
+  return {};
 }

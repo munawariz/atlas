@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CLEAR_FILTERS_EVENT,
   HISTORY_FILTERS_KEY,
@@ -14,8 +14,8 @@ import {
 import { formatDateShort, formatNumber, formatRupiah } from "@/lib/format";
 import { isAdjustment } from "@/lib/adjustment";
 import { TXN_TYPES, type Category, type Transaction, type TxnType, type Wallet } from "@/lib/types";
-import { Search, X, Check } from "@/components/icons";
-import { bulkUpdateTransactions } from "./actions";
+import { Search, Check } from "@/components/icons";
+import BulkBar from "./BulkBar";
 
 /** Sign prefix + colour per type. Money in is positive-500; money out stays near-black. */
 const TYPE_STYLE: Record<TxnType, { prefix: string; className: string }> = {
@@ -208,15 +208,29 @@ export default function HistoryClient({
     return [...byDay.entries()];
   }, [visible]);
 
-  // Bulk edit only makes sense within a single type, so the first pick fixes the type.
+  // Rows hidden by a filter or search drop out of the selection count.
   const selectedRows = visible.filter((t) => selected.has(t.id));
-  const selectedType = selectedRows[0]?.type ?? null;
+  const [busy, setBusy] = useState(false);
+
+  /** Forex legs and balance matches are only ever edited one at a time. */
+  const selectable = (txn: Transaction) => !forexIds.has(txn.id) && !isAdjustment(txn);
 
   function toggleRow(txn: Transaction) {
     setSelected((prev) => {
       const next = new Set(prev);
       if (next.has(txn.id)) next.delete(txn.id);
-      else if (!selectedType || selectedType === txn.type) next.add(txn.id);
+      else next.add(txn.id);
+      return next;
+    });
+  }
+
+  function toggleDay(rows: Transaction[], on: boolean) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      for (const row of rows) {
+        if (on) next.add(row.id);
+        else next.delete(row.id);
+      }
       return next;
     });
   }
@@ -224,6 +238,52 @@ export default function HistoryClient({
   function exitSelect() {
     setSelectMode(false);
     setSelected(new Set());
+  }
+
+  useEffect(exitSelect, [monthKey]);
+
+  // --- Long press starts selecting ------------------------------------------
+  const press = useRef<{ timer: ReturnType<typeof setTimeout>; x: number; y: number } | null>(null);
+  const longPressed = useRef(false);
+
+  function cancelPress() {
+    if (press.current) clearTimeout(press.current.timer);
+    press.current = null;
+  }
+
+  useEffect(() => cancelPress, []);
+
+  function pressHandlers(txn: Transaction) {
+    return {
+      onPointerDown: (e: React.PointerEvent) => {
+        longPressed.current = false;
+        cancelPress();
+        if (e.button !== 0) return;
+        press.current = {
+          x: e.clientX,
+          y: e.clientY,
+          timer: setTimeout(() => {
+            longPressed.current = true;
+            setSelectMode(true);
+            setSelected(new Set([txn.id]));
+          }, 500),
+        };
+      },
+      onPointerMove: (e: React.PointerEvent) => {
+        const p = press.current;
+        if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) > 10) cancelPress();
+      },
+      onPointerUp: cancelPress,
+      onPointerCancel: cancelPress,
+      onPointerLeave: cancelPress,
+      onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
+    };
+  }
+
+  /** The click that ends a long press must not also open or toggle the row. */
+  function tap(action: () => void) {
+    if (longPressed.current) longPressed.current = false;
+    else action();
   }
 
   function metaLine(txn: Transaction): string {
@@ -314,7 +374,8 @@ export default function HistoryClient({
             <button
               type="button"
               onClick={() => (selectMode ? exitSelect() : setSelectMode(true))}
-              className="text-[13px] font-semibold text-heading"
+              disabled={busy}
+              className="text-[13px] font-semibold text-heading disabled:opacity-40"
             >
               {selectMode ? "Done" : "Select"}
             </button>
@@ -322,15 +383,10 @@ export default function HistoryClient({
         </div>
       </div>
 
-      {/* --- Bulk edit panel ------------------------------------------------ */}
-      {selectMode && selectedRows.length > 0 && selectedType && (
-        <BulkPanel
-          ids={selectedRows.map((t) => t.id)}
-          type={selectedType}
-          wallets={wallets}
-          categories={categories}
-          onDone={exitSelect}
-        />
+      {selectMode && visible.some((t) => !selectable(t)) && (
+        <p className="text-[13px] text-ink-500">
+          Forex and balance matches are edited one at a time
+        </p>
       )}
 
       {/* --- Rows ------------------------------------------------------------ */}
@@ -344,7 +400,25 @@ export default function HistoryClient({
         <div className="space-y-4">
           {groups.map(([day, rows]) => (
             <section key={day}>
-              <h2 className="label mb-3">{formatDateShort(day)}</h2>
+              <div className="mb-3 flex items-center justify-between">
+                <h2 className="label">{formatDateShort(day)}</h2>
+                {selectMode &&
+                  rows.some(selectable) &&
+                  (() => {
+                    const pickable = rows.filter(selectable);
+                    const all = pickable.every((t) => selected.has(t.id));
+                    return (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => toggleDay(pickable, !all)}
+                        className="-my-2 py-2 pl-4 text-[13px] font-semibold text-heading"
+                      >
+                        {all ? "Clear day" : "Select day"}
+                      </button>
+                    );
+                  })()}
+              </div>
               <div className="overflow-hidden rounded-[var(--radius-card)] bg-surface shadow-[var(--shadow-xs)]">
                 {rows.map((txn, i) => {
                   const adjustment = isAdjustment(txn);
@@ -356,9 +430,7 @@ export default function HistoryClient({
                       : { prefix: "−", className: "text-negative-600" }
                     : TYPE_STYLE[txn.type];
                   const isSelected = selected.has(txn.id);
-                  // Bulk edit would write wallets into the empty slot and break the row.
-                  const selectable =
-                    !adjustment && (!selectedType || selectedType === txn.type);
+                  const canSelect = selectable(txn);
 
                   const body = (
                     <>
@@ -392,10 +464,10 @@ export default function HistoryClient({
                       <button
                         key={txn.id}
                         type="button"
-                        onClick={() => toggleRow(txn)}
-                        disabled={!selectable}
+                        onClick={() => tap(() => toggleRow(txn))}
+                        disabled={!canSelect || busy}
                         aria-pressed={isSelected}
-                        className={`${rowClass} ${selectable ? "" : "opacity-40"}`}
+                        className={`${rowClass} select-none ${canSelect ? "" : "opacity-40"}`}
                       >
                         <span
                           aria-hidden="true"
@@ -431,9 +503,10 @@ export default function HistoryClient({
                     <button
                       key={txn.id}
                       type="button"
-                      onClick={() => openEdit(txn)}
+                      {...pressHandlers(txn)}
+                      onClick={() => tap(() => openEdit(txn))}
                       aria-haspopup="dialog"
-                      className={rowClass}
+                      className={`${rowClass} select-none [-webkit-touch-callout:none]`}
                     >
                       {body}
                     </button>
@@ -447,122 +520,17 @@ export default function HistoryClient({
 
       {/* Keeps the month in the URL available to the edit page's redirect. */}
       <input type="hidden" value={monthKey} readOnly />
+
+      {selectMode && (
+        <BulkBar
+          rows={selectedRows}
+          wallets={wallets}
+          categories={categories}
+          monthKey={monthKey}
+          onBusy={setBusy}
+          onDone={exitSelect}
+        />
+      )}
     </div>
-  );
-}
-
-/** Only the fields meaningful for the selected type are offered. */
-function BulkPanel({
-  ids,
-  type,
-  wallets,
-  categories,
-  onDone,
-}: {
-  ids: number[];
-  type: TxnType;
-  wallets: Wallet[];
-  categories: Category[];
-  onDone: () => void;
-}) {
-  const showSource =
-    type === "expense" || type === "saving" || type === "investment" || type === "transfer";
-  const showDest =
-    type === "income" || type === "withdrawal" || type === "transfer";
-  const showCategory = type !== "transfer";
-
-  const categoryChoices = categories.filter((c) => {
-    if (type === "withdrawal") return c.kind === "saving" || c.kind === "investment";
-    if (type === "expense") return c.kind === "expense";
-    if (type === "income") return c.kind === "income";
-    if (type === "saving") return c.kind === "saving";
-    if (type === "investment") return c.kind === "investment";
-    return false;
-  });
-
-  return (
-    <form
-      action={async (formData: FormData) => {
-        await bulkUpdateTransactions(formData);
-        onDone();
-      }}
-      className="space-y-3 rounded-[var(--radius-card)] bg-sage-100 p-4"
-    >
-      <input type="hidden" name="ids" value={ids.join(",")} />
-      <input type="hidden" name="type" value={type} />
-
-      <div className="flex items-center justify-between">
-        <span className="text-[14px] font-semibold text-heading">
-          Editing {ids.length} {ids.length === 1 ? "entry" : "entries"}
-        </span>
-        <button
-          type="button"
-          onClick={onDone}
-          aria-label="Cancel bulk edit"
-          className="inline-flex h-8 w-8 items-center justify-center rounded-full text-heading"
-        >
-          <X size={16} />
-        </button>
-      </div>
-
-      <p className="text-[13px] text-ink-700">
-        Leave a field blank to keep it as it is.
-      </p>
-
-      {showCategory && (
-        <select name="category_id" aria-label="Set category" className="field" defaultValue="">
-          <option value="">Category — unchanged</option>
-          {categoryChoices.map((c) => (
-            <option key={c.id} value={String(c.id)}>
-              {c.name}
-            </option>
-          ))}
-        </select>
-      )}
-
-      {showSource && (
-        <select
-          name="source_wallet_id"
-          aria-label="Set source wallet"
-          className="field"
-          defaultValue=""
-        >
-          <option value="">{type === "transfer" ? "From" : "Paid from"} — unchanged</option>
-          {wallets.map((w) => (
-            <option key={w.id} value={String(w.id)}>
-              {w.name}
-            </option>
-          ))}
-        </select>
-      )}
-
-      {showDest && (
-        <select
-          name="dest_wallet_id"
-          aria-label="Set destination wallet"
-          className="field"
-          defaultValue=""
-        >
-          <option value="">{type === "transfer" ? "To" : "Received in"} — unchanged</option>
-          {wallets.map((w) => (
-            <option key={w.id} value={String(w.id)}>
-              {w.name}
-            </option>
-          ))}
-        </select>
-      )}
-
-      <input
-        type="date"
-        name="occurred_on"
-        aria-label="Set date"
-        className="field"
-        defaultValue=""
-      />
-
-      <button type="submit" className="btn btn-primary w-full">
-        Apply to {ids.length}
-      </button>
-    </form>
   );
 }
